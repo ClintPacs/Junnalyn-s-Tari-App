@@ -126,7 +126,7 @@ function SidebarContent({
           </div>
         </Link>
 
-        <nav aria-label="Pangunahing Menu" className="space-y-2">
+        <nav aria-label="Pangunahing Menu" className="space-y-3">
           <Link
             href="/"
             aria-current={
@@ -256,7 +256,7 @@ function SidebarContent({
           </p>
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-3">
           {settings.messenger_url ? (
             <a
               href={settings.messenger_url}

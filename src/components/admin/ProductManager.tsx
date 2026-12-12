@@ -96,7 +96,7 @@ function QuickPresetChips({
   onPick: (value: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-2 pt-1">
+    <div className="flex flex-wrap gap-3 pt-1">
       {presets.map((preset) => {
         const active = currentValue.trim() === preset;
         return (

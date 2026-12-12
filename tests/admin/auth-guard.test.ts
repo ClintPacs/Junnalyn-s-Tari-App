@@ -423,7 +423,10 @@ describe("AdminLayout isolation, AdminNav, and AdminLoginForm UI", () => {
     expect(within(bottomBar).getAllByRole("link")).toHaveLength(4);
 
     // Open mobile drawer via Menu button
-    fireEvent.click(screen.getByRole("button", { name: /Menu/i }));
+    const menuButton = screen.getByRole("button", { name: /Menu/i });
+    expect(menuButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(menuButton);
+    expect(menuButton.getAttribute("aria-expanded")).toBe("true");
     const drawer = screen.getByRole("dialog", { name: "Menu ng Admin" });
     expect(within(drawer).getByRole("button", { name: /Mag-logout/i })).toBeTruthy();
   });
@@ -447,8 +450,18 @@ describe("AdminLayout isolation, AdminNav, and AdminLoginForm UI", () => {
 
     const emailInput = screen.getByLabelText(/Email ng Admin/i);
     const passwordInput = screen.getByLabelText(/^Password/i);
+    const togglePasswordBtn = screen.getByRole("button", {
+      name: /Ipakita ang password/i,
+    });
     expect(emailInput).toBeTruthy();
     expect(passwordInput).toBeTruthy();
+    expect(togglePasswordBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      Boolean(
+        passwordInput.compareDocumentPosition(togglePasswordBtn) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true);
 
     mockSignInWithPassword.mockResolvedValueOnce({
       data: { user: { id: "u2", email: "owner@shop.ph" } },

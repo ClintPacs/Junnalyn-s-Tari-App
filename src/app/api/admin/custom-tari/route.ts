@@ -85,10 +85,14 @@ export async function PATCH(request: Request) {
       sort_order: record.sort_order,
     });
 
-    if (!parsedOption.success) {
-      const message =
-        parsedOption.error.issues[0]?.message ??
-        "May hindi wastong detalye sa pag-update ng opsyon.";
+    if (
+      !parsedOption.success ||
+      !Object.values(parsedOption.data).some((v) => v !== undefined)
+    ) {
+      const message = !parsedOption.success
+        ? (parsedOption.error.issues[0]?.message ??
+          "May hindi wastong detalye sa pag-update ng opsyon.")
+        : "Walang pagbabagong ipinadala para sa opsyon.";
       return NextResponse.json({ error: message }, { status: 400 });
     }
 

@@ -94,8 +94,10 @@ function isUniqueCollisionError(error: unknown): boolean {
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RECEIPT_STORAGE_PATH_REGEX = /^receipts\/\d{4}-\d{2}\/[a-zA-Z0-9._-]+$/;
-const REFERENCE_STORAGE_PATH_REGEX = /^references\/\d{4}-\d{2}\/[a-zA-Z0-9._-]+$/;
+const RECEIPT_STORAGE_PATH_REGEX =
+  /^receipts\/\d{4}-\d{2}\/[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+const REFERENCE_STORAGE_PATH_REGEX =
+  /^references\/\d{4}-\d{2}\/[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const ALL_CUSTOM_TARI_GROUPS: CustomTariGroupKey[] = [
   "curve",
   "length",
@@ -125,7 +127,14 @@ function isValidOrderStoragePath(
   if (!trimmed) {
     return true;
   }
-  return !trimmed.includes("..") && pattern.test(trimmed);
+  if (trimmed.includes("..")) {
+    return false;
+  }
+  const fileName = trimmed.slice(trimmed.lastIndexOf("/") + 1);
+  if (fileName === "." || fileName === "..") {
+    return false;
+  }
+  return pattern.test(trimmed);
 }
 
 export async function createOrderService(

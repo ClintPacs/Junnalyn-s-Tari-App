@@ -214,18 +214,41 @@ export function AdminLoginForm({
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-3">
-              <label
-                htmlFor="admin-password"
-                className="block text-base font-bold text-[var(--color-foreground)]"
-              >
-                Password{" "}
-                <span className="text-[var(--color-destructive)]">*</span>
-              </label>
+            <label
+              htmlFor="admin-password"
+              className="block text-base font-bold text-[var(--color-foreground)]"
+            >
+              Password{" "}
+              <span className="text-[var(--color-destructive)]">*</span>
+            </label>
+            <div className="flex items-center gap-3">
+              <input
+                id="admin-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  setPasswordError(null);
+                  setFormError(null);
+                }}
+                aria-invalid={Boolean(passwordError)}
+                aria-describedby={
+                  passwordError ? "admin-password-error" : undefined
+                }
+                placeholder="Ilagay ang iyong password"
+                className="min-h-[48px] min-w-0 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-[17px] text-[var(--color-foreground)] placeholder:text-[#78716C]"
+              />
               <button
                 type="button"
+                aria-pressed={showPassword}
+                aria-label={
+                  showPassword ? "Itago ang password" : "Ipakita ang password"
+                }
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3 text-sm font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+                className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-sm font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
               >
                 {showPassword ? (
                   <>
@@ -240,25 +263,6 @@ export function AdminLoginForm({
                 )}
               </button>
             </div>
-            <input
-              id="admin-password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setPasswordError(null);
-                setFormError(null);
-              }}
-              aria-invalid={Boolean(passwordError)}
-              aria-describedby={
-                passwordError ? "admin-password-error" : undefined
-              }
-              placeholder="Ilagay ang iyong password"
-              className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-[17px] text-[var(--color-foreground)] placeholder:text-[#78716C]"
-            />
             {passwordError ? (
               <p
                 id="admin-password-error"

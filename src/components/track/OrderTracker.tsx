@@ -183,21 +183,39 @@ export function OrderTracker({
     ? getProgressStepIndex(trackedOrder.status)
     : -1;
 
-  const isQuoteFinalized = Boolean(
+  const isCancelled = trackedOrder?.status === "cancelled";
+  const isCompleted = trackedOrder?.status === "completed";
+
+  const isAwaitingQuote = Boolean(
     trackedOrder &&
+      !isCancelled &&
       trackedOrder.payment_mode === "for_quote_pending" &&
-      trackedOrder.items_subtotal !== null
+      trackedOrder.items_subtotal === null
   );
 
-  const isReuploadRequested =
-    trackedOrder?.payment_status === "reupload_requested";
+  const isQuoteAwaitingPayment = Boolean(
+    trackedOrder &&
+      !isCancelled &&
+      !isCompleted &&
+      trackedOrder.payment_mode === "for_quote_pending" &&
+      trackedOrder.items_subtotal !== null &&
+      trackedOrder.payment_status === "unpaid"
+  );
 
-  const highlightFollowUp = Boolean(isReuploadRequested || isQuoteFinalized);
+  const isReuploadRequested = Boolean(
+    trackedOrder &&
+      !isCancelled &&
+      trackedOrder.payment_status === "reupload_requested"
+  );
+
+  const highlightFollowUp = Boolean(
+    isReuploadRequested || isQuoteAwaitingPayment
+  );
 
   const followUpSmsText = trackedOrder
     ? isReuploadRequested
       ? `Magandang araw po! Ise-send ko po ulit ang screenshot ng receipt para sa order ${trackedOrder.order_code}.`
-      : isQuoteFinalized
+      : isQuoteAwaitingPayment
         ? `Magandang araw po! Nakita ko na ang quote para sa order ${trackedOrder.order_code}. Magtatanong o magse-send po ng bayad.`
         : `Magandang araw po! Follow-up po para sa order ${trackedOrder.order_code}.`
     : "Magandang araw po! Magtatanong po tungkol sa aking order.";
@@ -407,8 +425,7 @@ export function OrderTracker({
                   </p>
                 </div>
               </div>
-            ) : trackedOrder.payment_mode === "for_quote_pending" &&
-              trackedOrder.items_subtotal === null ? (
+            ) : isAwaitingQuote ? (
               <div className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-warning)] bg-[#FFFBEB] p-4">
                 <Info
                   className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-warning)]"
@@ -424,7 +441,7 @@ export function OrderTracker({
                   </p>
                 </div>
               </div>
-            ) : isQuoteFinalized ? (
+            ) : isQuoteAwaitingPayment ? (
               <div className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-success)] bg-[#F0FDF4] p-4">
                 <PackageCheck
                   className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-success)]"

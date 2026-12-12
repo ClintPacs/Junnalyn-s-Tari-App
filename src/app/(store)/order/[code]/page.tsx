@@ -12,7 +12,13 @@ export default async function OrderConfirmationPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  const decodedCode = decodeURIComponent(code).trim().toUpperCase();
+  let decodedCode = code;
+  try {
+    decodedCode = decodeURIComponent(code);
+  } catch {
+    decodedCode = code;
+  }
+  const normalizedCode = decodedCode.trim().toUpperCase();
   const { settings } = await getPublicStoreData();
 
   return (
@@ -27,7 +33,7 @@ export default async function OrderConfirmationPage({
         </Link>
       </div>
 
-      <OrderConfirmationActions orderCode={decodedCode} settings={settings} />
+      <OrderConfirmationActions orderCode={normalizedCode} settings={settings} />
     </div>
   );
 }

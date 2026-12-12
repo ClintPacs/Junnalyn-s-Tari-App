@@ -108,7 +108,7 @@ export function CustomTariSettingsManager({
       Number.isFinite(baseNum) && baseNum >= 0 ? baseNum : 1200;
     const safePct =
       Number.isFinite(pctNum) && pctNum >= 10 && pctNum <= 90 ? pctNum : 50;
-    const depositAmount = Math.round(safeBase * (safePct / 100) * 100) / 100;
+    const depositAmount = Math.round(safeBase * (safePct / 100));
     const balanceAmount = Math.max(
       0,
       Math.round((safeBase - depositAmount) * 100) / 100

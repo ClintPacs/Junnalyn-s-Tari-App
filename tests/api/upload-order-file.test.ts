@@ -7,14 +7,39 @@ import {
 import { POST as uploadOrderFilePost } from "@/app/api/uploads/order-file/route";
 import { MAX_UPLOAD_BYTES } from "@/lib/domain/validation";
 
+function buildMagicBytes(type: string, length: number): Uint8Array {
+  const bytes = new Uint8Array(length).fill(1);
+  if (type === "image/jpeg" && length >= 3) {
+    bytes[0] = 0xff;
+    bytes[1] = 0xd8;
+    bytes[2] = 0xff;
+  } else if (type === "image/png" && length >= 4) {
+    bytes[0] = 0x89;
+    bytes[1] = 0x50;
+    bytes[2] = 0x4e;
+    bytes[3] = 0x47;
+  } else if (type === "image/webp" && length >= 12) {
+    bytes[0] = 0x52;
+    bytes[1] = 0x49;
+    bytes[2] = 0x46;
+    bytes[3] = 0x46;
+    bytes[8] = 0x57;
+    bytes[9] = 0x45;
+    bytes[10] = 0x42;
+    bytes[11] = 0x50;
+  }
+  return bytes;
+}
+
 function makeFakeFile(options: {
   name: string;
   type: string;
   size: number;
   byteLength?: number;
+  rawBytes?: Uint8Array;
 }) {
   const actualLength = options.byteLength ?? Math.min(options.size, 64);
-  const bytes = new Uint8Array(actualLength).fill(1);
+  const bytes = options.rawBytes ?? buildMagicBytes(options.type, actualLength);
   return {
     name: options.name,
     type: options.type,
@@ -197,5 +222,74 @@ describe("uploadOrderFileService", () => {
       expect(result.error).toMatch(/hindi na-upload/i);
     }
     expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it("rejects spoofed MIME uploads with mismatched magic bytes and non-finite file sizes (400)", async () => {
+    const spoofedJpg = await uploadOrderFileService(
+      {
+        kind: "receipt",
+        file: makeFakeFile({
+          name: "spoof.jpg",
+          type: "image/jpeg",
+          size: 256,
+          rawBytes: new TextEncoder().encode("%PDF-1.4 fake jpeg"),
+        }),
+      },
+      makeDeps()
+    );
+    expect(spoofedJpg.ok).toBe(false);
+    if (!spoofedJpg.ok) {
+      expect(spoofedJpg.status).toBe(400);
+      expect(spoofedJpg.error).toMatch(/jpg|png|webp/i);
+    }
+
+    const spoofedWebp = await uploadOrderFileService(
+      {
+        kind: "reference",
+        file: makeFakeFile({
+          name: "spoof.webp",
+          type: "image/webp",
+          size: 256,
+          rawBytes: new TextEncoder().encode("RIFF1234AVI "),
+        }),
+      },
+      makeDeps()
+    );
+    expect(spoofedWebp.ok).toBe(false);
+    if (!spoofedWebp.ok) {
+      expect(spoofedWebp.status).toBe(400);
+    }
+
+    const validWebp = await uploadOrderFileService(
+      {
+        kind: "receipt",
+        file: makeFakeFile({
+          name: "valid.webp",
+          type: "image/webp",
+          size: 512,
+        }),
+      },
+      makeDeps()
+    );
+    expect(validWebp.ok).toBe(true);
+
+    for (const nonFiniteSize of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const badSizeRes = await uploadOrderFileService(
+        {
+          kind: "receipt",
+          file: makeFakeFile({
+            name: "bad-size.jpg",
+            type: "image/jpeg",
+            size: nonFiniteSize,
+            byteLength: 32,
+          }),
+        },
+        makeDeps()
+      );
+      expect(badSizeRes.ok).toBe(false);
+      if (!badSizeRes.ok) {
+        expect(badSizeRes.status).toBe(400);
+      }
+    }
   });
 });

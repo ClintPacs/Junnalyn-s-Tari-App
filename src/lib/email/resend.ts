@@ -20,6 +20,18 @@ function sanitizeHeaderText(value: string): string {
   return value.replace(/[\r\n]+/g, " ").trim();
 }
 
+function formatSenderDisplayName(rawName: string): string {
+  const cleaned = sanitizeHeaderText(rawName)
+    .replace(/["\\<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `"${cleaned || "Gaff & Garol Store"}"`;
+}
+
+export function buildFallbackFromEmail(storeName?: string | null): string {
+  return `${formatSenderDisplayName(storeName || "Gaff & Garol Store")} <onboarding@resend.dev>`;
+}
+
 export function buildNewOrderEmailContent(
   order: Order,
   items: OrderItem[],
@@ -234,7 +246,7 @@ export async function sendNewOrderEmail(
 
     const fromEmail =
       process.env.ALERT_FROM_EMAIL?.trim() ||
-      `${sanitizeHeaderText(settings.store_name || "Gaff & Garol Store")} <onboarding@resend.dev>`;
+      buildFallbackFromEmail(settings.store_name);
 
     const { subject, html, text } = buildNewOrderEmailContent(
       order,

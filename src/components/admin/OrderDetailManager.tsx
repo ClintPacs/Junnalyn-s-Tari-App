@@ -230,6 +230,9 @@ export function OrderDetailManager({
     [items]
   );
 
+  const hasSavedDeposit =
+    order.deposit_required !== null && order.deposit_required > 0;
+
   const showQuoteEditor =
     editableQuoteItems.length > 0 ||
     order.payment_mode === "for_quote_pending" ||
@@ -370,7 +373,7 @@ export function OrderDetailManager({
       });
     }
 
-    let depositRequiredValue: number | null | undefined;
+    let depositRequiredValue: number | null;
     const trimmedDeposit = depositInput.trim();
     if (trimmedDeposit === "") {
       depositRequiredValue = null;
@@ -381,11 +384,6 @@ export function OrderDetailManager({
         return;
       }
       depositRequiredValue = parsedDeposit;
-    }
-
-    if (quotedItemsPayload.length === 0 && depositRequiredValue === undefined) {
-      setQuoteError("Walang bagong presyo o downpayment na ise-save.");
-      return;
     }
 
     setSavingQuote(true);
@@ -451,20 +449,14 @@ export function OrderDetailManager({
     setPaymentError(null);
     setPaymentSuccess(null);
 
-    const payload: AdminOrderUpdatePayload = { paymentAction: action };
-    if (action === "verify_deposit") {
-      const trimmedDeposit = depositInput.trim();
-      if (trimmedDeposit !== "") {
-        const parsed = Number(trimmedDeposit);
-        if (!Number.isFinite(parsed) || parsed <= 0) {
-          setPaymentError(
-            "Maglagay ng tamang halaga ng downpayment (higit sa ₱0)."
-          );
-          return;
-        }
-        payload.depositRequired = parsed;
-      }
+    if (action === "verify_deposit" && !hasSavedDeposit) {
+      setPaymentError(
+        "Mag-save muna ng halaga ng downpayment (> ₱0) bago kumpirmahin ang deposit."
+      );
+      return;
     }
+
+    const payload: AdminOrderUpdatePayload = { paymentAction: action };
 
     setSavingPayment(true);
     const res = await submitOrderPatch(payload, "payment");
@@ -1139,6 +1131,20 @@ export function OrderDetailManager({
                 </button>
               </div>
             </div>
+          ) : order.receipt_image_path?.trim() ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--color-warning)] bg-[#FFFBEB] p-3.5 text-base font-semibold text-[#92400E]"
+            >
+              <AlertCircle
+                className="mt-0.5 h-5 w-5 shrink-0"
+                aria-hidden={true}
+              />
+              <span>
+                May naka-upload na receipt, ngunit hindi ma-load ang preview link
+                ngayon. Paki-refresh ang pahina.
+              </span>
+            </div>
           ) : (
             <p className="rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3.5 text-base font-medium text-[var(--color-muted-foreground)]">
               Walang naka-upload na screenshot ng QR receipt sa order na ito.
@@ -1150,7 +1156,7 @@ export function OrderDetailManager({
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
-              disabled={savingPayment}
+              disabled={savingPayment || !hasSavedDeposit}
               onClick={() => handlePaymentAction("verify_deposit")}
               className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--color-success)] px-4 text-base font-bold text-[var(--color-on-success)] transition-colors hover:bg-[#166534] disabled:cursor-not-allowed disabled:opacity-60"
             >
@@ -1187,6 +1193,14 @@ export function OrderDetailManager({
               <span>Markahan Unpaid</span>
             </button>
           </div>
+
+          {!hasSavedDeposit ? (
+            <p className="text-sm font-medium text-[var(--color-muted-foreground)]">
+              {showQuoteEditor
+                ? "Paalala: I-save muna ang Kailangang Downpayment (> ₱0) sa Quote Editor bago makumpirma ang downpayment."
+                : "Walang naka-set na downpayment sa order na ito; gamitin ang 'Bayad na (Full)' kung buo ang bayad."}
+            </p>
+          ) : null}
         </section>
 
         {/* Order Status & Seller Note Card */}

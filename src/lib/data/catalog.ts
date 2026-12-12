@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   DEMO_CUSTOM_TARI_OPTIONS,
@@ -131,7 +132,7 @@ function hasSupabasePublicEnv(): boolean {
   );
 }
 
-export async function getPublicStoreData(): Promise<PublicStoreData> {
+export const getPublicStoreData = cache(async (): Promise<PublicStoreData> => {
   if (!hasSupabasePublicEnv()) {
     return {
       settings: DEMO_STORE_SETTINGS,
@@ -163,12 +164,18 @@ export async function getPublicStoreData(): Promise<PublicStoreData> {
         .order("sort_order", { ascending: true }),
     ]);
 
-    if (productsRes.error || optionsRes.error || settingsRes.error) {
+    if (
+      settingsRes.error ||
+      productsRes.error ||
+      optionsRes.error ||
+      qrRes.error
+    ) {
       console.warn(
         "Supabase public catalog fallback activated:",
         settingsRes.error?.message ||
           productsRes.error?.message ||
-          optionsRes.error?.message
+          optionsRes.error?.message ||
+          qrRes.error?.message
       );
       return {
         settings: DEMO_STORE_SETTINGS,
@@ -208,7 +215,7 @@ export async function getPublicStoreData(): Promise<PublicStoreData> {
       usingDemoData: true,
     };
   }
-}
+});
 
 export async function getProductBySlug(slug: string): Promise<{
   product: Product | null;

@@ -1,19 +1,14 @@
 import { randomUUID } from "node:crypto";
+import type { AllowedImageMimeType } from "@/lib/domain/validation";
 import {
-  ALLOWED_IMAGE_MIME_TYPES,
-  MAX_UPLOAD_BYTES,
-  type AllowedImageMimeType,
-} from "@/lib/domain/validation";
+  validateImageUpload,
+  type ImageUploadLike,
+} from "@/lib/media/validate-image-upload";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 export type OrderUploadKind = "receipt" | "reference";
 
-export interface UploadOrderFileLike {
-  name: string;
-  type: string;
-  size: number;
-  arrayBuffer: () => Promise<ArrayBuffer>;
-}
+export type UploadOrderFileLike = ImageUploadLike;
 
 export interface UploadOrderFileInput {
   kind: string | null | undefined;
@@ -35,12 +30,6 @@ export type UploadOrderFileResult =
   | { ok: true; status: 200; path: string }
   | { ok: false; status: 400 | 500; error: string };
 
-const MIME_TO_EXTENSION: Record<AllowedImageMimeType, "jpg" | "png" | "webp"> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
-
 function formatYearMonth(date: Date): string {
   const year = date.getUTCFullYear();
   const month = String(date.getUTCMonth() + 1).padStart(2, "0");
@@ -59,74 +48,12 @@ export async function uploadOrderFileService(
     };
   }
 
-  const file = input.file;
-  if (!file) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Pumili ng larawan na ia-upload.",
-    };
+  const validated = await validateImageUpload(input.file);
+  if (!validated.ok) {
+    return validated;
   }
 
-  const normalizedMime = file.type.trim().toLowerCase();
-  if (
-    !ALLOWED_IMAGE_MIME_TYPES.includes(normalizedMime as AllowedImageMimeType)
-  ) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Larawan na JPG, PNG, o WebP lamang ang puwedeng i-upload.",
-    };
-  }
-
-  if (typeof file.size !== "number" || file.size <= 0) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Walang laman ang napiling larawan.",
-    };
-  }
-
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      status: 400,
-      error:
-        "Masyadong malaki ang larawan (maximum 5 MB). Pumili ng mas maliit na photo.",
-    };
-  }
-
-  let body: Uint8Array;
-  try {
-    const buffer = await file.arrayBuffer();
-    body = new Uint8Array(buffer);
-  } catch {
-    return {
-      ok: false,
-      status: 400,
-      error: "Hindi mabasa ang napiling larawan.",
-    };
-  }
-
-  if (body.byteLength <= 0) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Walang laman ang napiling larawan.",
-    };
-  }
-
-  if (body.byteLength > MAX_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      status: 400,
-      error:
-        "Masyadong malaki ang larawan (maximum 5 MB). Pumili ng mas maliit na photo.",
-    };
-  }
-
-  const contentType = normalizedMime as AllowedImageMimeType;
-  const ext = MIME_TO_EXTENSION[contentType];
+  const { contentType, extension: ext, body } = validated;
   const folder = input.kind === "receipt" ? "receipts" : "references";
   const yearMonth = formatYearMonth(deps.now?.() ?? new Date());
   const rawId = deps.generateId?.() ?? randomUUID();

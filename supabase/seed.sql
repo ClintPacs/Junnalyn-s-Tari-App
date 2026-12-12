@@ -122,7 +122,7 @@ values
     1350,
     false,
     'Sold Out muna — magpareserba sa Custom Tari',
-    'Klassikong tuwid na tari na 2.5 pulgada gawa sa piling bakal na molye. Pansamantalang ubos na ang ready-made stock.',
+    'Klasikong tuwid na tari na 2.5 pulgada gawa sa piling bakal na molye. Pansamantalang ubos na ang ready-made stock.',
     '[]'::jsonb,
     false
   )

@@ -1149,6 +1149,96 @@ describe("OrderDetailManager UI (contact templates, quote editor, LBC fee, QR ve
     });
   });
 
+  it("disables verify_deposit when deposit_required is null, decouples verify_deposit from unsaved depositInput, and shows signed-URL fallback copy", async () => {
+    // Part 1: deposit_required is null + receipt_image_path set + receiptSignedUrl null
+    const nullDepositOrder = makeBaseOrder({
+      deposit_required: null,
+      receipt_image_path: "receipts/2026-12/qr-receipt.jpg",
+    });
+
+    const { unmount } = render(
+      React.createElement(OrderDetailManager, {
+        initialOrder: nullDepositOrder,
+        initialItems: [makeCustomItem()],
+        receiptSignedUrl: null,
+        itemReferenceSignedUrls: {},
+      })
+    );
+
+    expect(
+      screen.getByText(
+        /May naka-upload na receipt, ngunit hindi ma-load ang preview link ngayon/i
+      )
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/Walang naka-upload na screenshot ng QR receipt/i)
+    ).toBeNull();
+
+    const verifyBtnDisabled = screen.getByRole("button", {
+      name: /Kumpirmahin ang Downpayment/i,
+    }) as HTMLButtonElement;
+    expect(verifyBtnDisabled.disabled).toBe(true);
+
+    // Typing unsaved depositInput must NOT enable verify_deposit
+    fireEvent.change(screen.getByLabelText(/Kailangang Downpayment \(₱\)/i), {
+      target: { value: "900" },
+    });
+    expect(verifyBtnDisabled.disabled).toBe(true);
+    unmount();
+
+    // Part 2: saved deposit_required = 500, user edits depositInput to 999 without saving -> verify_deposit sends only paymentAction
+    const savedDepositOrder = makeBaseOrder({
+      deposit_required: 500,
+      amount_paid: 0,
+      balance_due: 2000,
+    });
+    const verifiedResultOrder = makeBaseOrder({
+      deposit_required: 500,
+      amount_paid: 500,
+      balance_due: 1500,
+      payment_status: "deposit_verified",
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          order: verifiedResultOrder,
+          items: [makeCustomItem()],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    render(
+      React.createElement(OrderDetailManager, {
+        initialOrder: savedDepositOrder,
+        initialItems: [makeCustomItem()],
+        receiptSignedUrl: null,
+        itemReferenceSignedUrls: {},
+      })
+    );
+
+    fireEvent.change(screen.getByLabelText(/Kailangang Downpayment \(₱\)/i), {
+      target: { value: "999" },
+    });
+
+    const verifyBtnEnabled = screen.getByRole("button", {
+      name: /Kumpirmahin ang Downpayment/i,
+    }) as HTMLButtonElement;
+    expect(verifyBtnEnabled.disabled).toBe(false);
+    fireEvent.click(verifyBtnEnabled);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        `/api/admin/orders/${ORDER_UUID}`,
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ paymentAction: "verify_deposit" }),
+        })
+      );
+    });
+  });
+
   it("renders AdminOrdersPage with all 8 Tagalog filter chips and graceful unconfigured Supabase state", async () => {
     const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

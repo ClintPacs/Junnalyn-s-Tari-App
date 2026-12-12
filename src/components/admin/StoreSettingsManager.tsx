@@ -824,7 +824,7 @@ export function StoreSettingsManager({
             >
               Bangko o E-Wallet Label
             </label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-3">
               {QR_LABEL_PRESETS.map((preset) => (
                 <button
                   key={preset}

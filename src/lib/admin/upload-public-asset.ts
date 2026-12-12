@@ -1,22 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { getPublicAssetUrl } from "@/lib/data/catalog-utils";
+import type { AllowedImageMimeType } from "@/lib/domain/validation";
 import {
-  ALLOWED_IMAGE_MIME_TYPES,
-  MAX_UPLOAD_BYTES,
-  type AllowedImageMimeType,
-} from "@/lib/domain/validation";
+  validateImageUpload,
+  type ImageUploadLike,
+} from "@/lib/media/validate-image-upload";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 export const PUBLIC_ASSET_FOLDERS = ["products", "qr", "brand"] as const;
 
 export type PublicAssetFolder = (typeof PUBLIC_ASSET_FOLDERS)[number];
 
-export interface UploadPublicAssetLike {
-  name: string;
-  type: string;
-  size: number;
-  arrayBuffer: () => Promise<ArrayBuffer>;
-}
+export type UploadPublicAssetLike = ImageUploadLike;
 
 export interface UploadPublicAssetInput {
   folder: string | null | undefined;
@@ -39,11 +34,12 @@ export type UploadPublicAssetResult =
   | { ok: true; status: 200; path: string; publicUrl: string }
   | { ok: false; status: 400 | 500; error: string };
 
-const MIME_TO_EXTENSION: Record<AllowedImageMimeType, "jpg" | "png" | "webp"> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+export interface PreparedPublicAssetUpload {
+  folder: PublicAssetFolder;
+  contentType: AllowedImageMimeType;
+  extension: "jpg" | "png" | "webp";
+  body: Uint8Array;
+}
 
 function formatYearMonth(date: Date): string {
   const year = date.getUTCFullYear();
@@ -58,14 +54,12 @@ function isAllowedFolder(value: string | null | undefined): value is PublicAsset
   );
 }
 
-/**
- * Validates admin public-asset uploads (products, qr, brand) strictly by MIME type,
- * file size, and actual byte length, deriving the storage extension from MIME only.
- */
-export async function uploadPublicAssetService(
-  input: UploadPublicAssetInput,
-  deps: UploadPublicAssetDeps
-): Promise<UploadPublicAssetResult> {
+export async function preparePublicAssetUpload(
+  input: UploadPublicAssetInput
+): Promise<
+  | { ok: true; data: PreparedPublicAssetUpload }
+  | { ok: false; status: 400; error: string }
+> {
   if (!isAllowedFolder(input.folder)) {
     return {
       ok: false,
@@ -75,86 +69,38 @@ export async function uploadPublicAssetService(
     };
   }
 
-  const file = input.file;
-  if (!file) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Pumili ng larawan na ia-upload.",
-    };
+  const validated = await validateImageUpload(input.file);
+  if (!validated.ok) {
+    return validated;
   }
 
-  const normalizedMime = file.type.trim().toLowerCase();
-  if (
-    !ALLOWED_IMAGE_MIME_TYPES.includes(normalizedMime as AllowedImageMimeType)
-  ) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Larawan na JPG, PNG, o WebP lamang ang puwedeng i-upload.",
-    };
-  }
+  return {
+    ok: true,
+    data: {
+      folder: input.folder,
+      contentType: validated.contentType,
+      extension: validated.extension,
+      body: validated.body,
+    },
+  };
+}
 
-  if (typeof file.size !== "number" || file.size <= 0) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Walang laman ang napiling larawan.",
-    };
-  }
-
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      status: 400,
-      error:
-        "Masyadong malaki ang larawan (maximum 5 MB). Pumili ng mas maliit na photo.",
-    };
-  }
-
-  let body: Uint8Array;
-  try {
-    const buffer = await file.arrayBuffer();
-    body = new Uint8Array(buffer);
-  } catch {
-    return {
-      ok: false,
-      status: 400,
-      error: "Hindi mabasa ang napiling larawan.",
-    };
-  }
-
-  if (body.byteLength <= 0) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Walang laman ang napiling larawan.",
-    };
-  }
-
-  if (body.byteLength > MAX_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      status: 400,
-      error:
-        "Masyadong malaki ang larawan (maximum 5 MB). Pumili ng mas maliit na photo.",
-    };
-  }
-
-  const contentType = normalizedMime as AllowedImageMimeType;
-  const ext = MIME_TO_EXTENSION[contentType];
+export async function uploadPreparedPublicAsset(
+  prepared: PreparedPublicAssetUpload,
+  deps: UploadPublicAssetDeps
+): Promise<UploadPublicAssetResult> {
   const yearMonth = formatYearMonth(deps.now?.() ?? new Date());
   const rawId = deps.generateId?.() ?? randomUUID();
   const safeId = rawId.replace(/[^a-zA-Z0-9-]/g, "");
-  const storagePath = `${input.folder}/${yearMonth}/${safeId || randomUUID()}.${ext}`;
+  const storagePath = `${prepared.folder}/${yearMonth}/${safeId || randomUUID()}.${prepared.extension}`;
 
   let uploadResult: { error?: string | null };
   try {
     uploadResult = await deps.uploadToStorage({
       bucket: "public-assets",
       path: storagePath,
-      body,
-      contentType,
+      body: prepared.body,
+      contentType: prepared.contentType,
     });
   } catch (error) {
     console.error("Failed to upload public asset to Supabase Storage:", error);
@@ -186,6 +132,21 @@ export async function uploadPublicAssetService(
     path: storagePath,
     publicUrl,
   };
+}
+
+/**
+ * Validates admin public-asset uploads (products, qr, brand) strictly by MIME type,
+ * finite file size, actual byte length, and magic bytes, deriving the storage extension from MIME only.
+ */
+export async function uploadPublicAssetService(
+  input: UploadPublicAssetInput,
+  deps: UploadPublicAssetDeps
+): Promise<UploadPublicAssetResult> {
+  const prepared = await preparePublicAssetUpload(input);
+  if (!prepared.ok) {
+    return prepared;
+  }
+  return uploadPreparedPublicAsset(prepared.data, deps);
 }
 
 export function createSupabasePublicAssetUploadDeps(): UploadPublicAssetDeps {

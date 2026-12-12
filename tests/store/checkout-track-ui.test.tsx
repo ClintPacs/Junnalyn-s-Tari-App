@@ -8,11 +8,14 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CartProvider } from "@/components/cart/CartProvider";
+import { CartDrawer } from "@/components/cart/CartDrawer";
+import { CartProvider, useCart } from "@/components/cart/CartProvider";
 import { CheckoutForm } from "@/components/checkout/CheckoutForm";
+import { CustomTariBuilder } from "@/components/custom-tari/CustomTariBuilder";
 import { OrderConfirmationActions } from "@/components/order/OrderConfirmationActions";
 import { getOrderConfirmationStorageKey } from "@/components/order/confirmation-snapshot";
 import { OrderTracker } from "@/components/track/OrderTracker";
+import * as compressModule from "@/lib/media/compress";
 import {
   CART_STORAGE_KEY,
   type CartItem,
@@ -256,6 +259,12 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
       )
     ).toBeTruthy();
     expect(window.localStorage.getItem(CART_STORAGE_KEY)).toBe("[]");
+
+    // Calm redirecting state shown instead of empty-cart flash
+    expect(
+      screen.getByText(/Natanggap ang order, binubuksan ang detalye/i)
+    ).toBeTruthy();
+    expect(screen.queryByText(/Walang laman ang iyong cart/i)).toBeNull();
   });
 
   it("shows For Quote deferral notice in CheckoutForm when cart has a quote item", async () => {
@@ -419,5 +428,240 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
 
     // Strictly read-only: no file input on /track
     expect(document.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  it("suppresses active quote and reupload banners on cancelled orders and hides quote prompt on settled/completed orders", async () => {
+    const cancelledQuoteOrder: TrackedOrderDTO = {
+      order_code: "GG-2612-CAN1",
+      buyer_name: "Mang Ramon Cruz",
+      fulfillment_method: "cod",
+      shipping_payer: "buyer_direct",
+      payment_mode: "for_quote_pending",
+      payment_status: "reupload_requested",
+      status: "cancelled",
+      status_label: "Kinansela",
+      payment_status_label: "Paki-send ulit ng Receipt sa Messenger/SMS",
+      payment_mode_label: "Pa-quote muna sa Seller",
+      items_subtotal: null,
+      deposit_required: null,
+      delivery_fee: null,
+      amount_paid: 0,
+      final_total: null,
+      balance_due: null,
+      tracking_number: null,
+      seller_note: null,
+      created_at: "2026-12-13T04:00:00Z",
+      updated_at: "2026-12-13T06:00:00Z",
+      items: [],
+    };
+
+    const settledQuoteOrder: TrackedOrderDTO = {
+      ...cancelledQuoteOrder,
+      order_code: "GG-2612-SET1",
+      status: "crafting",
+      status_label: "Ginagawa na (Crafting)",
+      payment_status: "deposit_verified",
+      payment_status_label: "Verified ang Downpayment",
+      items_subtotal: 1500,
+      deposit_required: 750,
+      amount_paid: 750,
+      final_total: 1500,
+      balance_due: 750,
+    };
+
+    const completedUnpaidQuoteOrder: TrackedOrderDTO = {
+      ...settledQuoteOrder,
+      order_code: "GG-2612-CMP1",
+      status: "completed",
+      status_label: "Kumpleto",
+      payment_status: "unpaid",
+      payment_status_label: "COD / COP",
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(cancelledQuoteOrder), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(settledQuoteOrder), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(completedUnpaidQuoteOrder), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <OrderTracker initialCode="GG-2612-CAN1" settings={DEMO_STORE_SETTINGS} />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Huling 4 na Numero ng Mobile/i), {
+      target: { value: "4567" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Hanapin ang Order/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Ang order na ito ay nakansela/i)).toBeTruthy();
+    });
+    expect(screen.queryByText(/Hinihintay pa ang Quote ng Seller/i)).toBeNull();
+    expect(screen.queryByText(/May Final Presyo na ang Iyong Quote!/i)).toBeNull();
+    expect(screen.queryByText(/Paki-send ulit ng QR Receipt Screenshot/i)).toBeNull();
+
+    // Settled quote (payment_status = deposit_verified) -> hides May Final Presyo na ang Iyong Quote!
+    fireEvent.change(screen.getByLabelText(/Order Code/i), {
+      target: { value: "GG-2612-SET1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Hanapin ang Order/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "GG-2612-SET1" })
+      ).toBeTruthy();
+    });
+    expect(screen.queryByText(/May Final Presyo na ang Iyong Quote!/i)).toBeNull();
+
+    // Completed quote (status = completed) -> hides May Final Presyo na ang Iyong Quote!
+    fireEvent.change(screen.getByLabelText(/Order Code/i), {
+      target: { value: "GG-2612-CMP1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Hanapin ang Order/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "GG-2612-CMP1" })
+      ).toBeTruthy();
+    });
+    expect(screen.queryByText(/May Final Presyo na ang Iyong Quote!/i)).toBeNull();
+  });
+
+  it("clears failed upload previews in CheckoutForm and CustomTariBuilder, recommends Full QR when deposit option is disabled, and shows mixed Pa-quote subtotal in CartDrawer", async () => {
+    vi.spyOn(compressModule, "compressImageFile").mockImplementation(
+      async (file) => file
+    );
+    const createObjectUrlMock = vi.fn(() => "blob:preview-1");
+    const revokeObjectUrlMock = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectUrlMock,
+      configurable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectUrlMock,
+      configurable: true,
+    });
+
+    window.localStorage.setItem(
+      CART_STORAGE_KEY,
+      JSON.stringify([
+        MIXED_CART_ITEMS[0],
+        {
+          ...CUSTOM_TARI_CART_ITEM,
+          isForQuote: true,
+          unitPrice: null,
+        },
+      ])
+    );
+
+    function OpenCartDrawerHarness() {
+      const { openCart } = useCart();
+      return (
+        <>
+          <button type="button" onClick={openCart}>
+            Open Drawer Now
+          </button>
+          <CartDrawer
+            settings={{ ...DEMO_STORE_SETTINGS, custom_tari_quote_only: false }}
+          />
+        </>
+      );
+    }
+
+    const { unmount } = render(
+      <CartProvider>
+        <OpenCartDrawerHarness />
+      </CartProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Open Drawer Now/i }));
+    await waitFor(() => {
+      expect(screen.getByText("₱1,000 + Pa-quote")).toBeTruthy();
+    });
+    unmount();
+
+    // CheckoutForm with deposit_required_for_custom = true & deposit_option_enabled = false
+    window.localStorage.setItem(
+      CART_STORAGE_KEY,
+      JSON.stringify([CUSTOM_TARI_CART_ITEM])
+    );
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ error: "Server upload error" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { unmount: unmountCheckout } = render(
+      <CartProvider>
+        <CheckoutForm
+          settings={{
+            ...DEMO_STORE_SETTINGS,
+            deposit_option_enabled: false,
+            deposit_required_for_custom: true,
+          }}
+          paymentQrCodes={SAMPLE_QR_CODES}
+        />
+      </CartProvider>
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Pumili ng Full Payment via Bank \/ E-Wallet QR sa ibaba/i)
+      ).toBeTruthy();
+    });
+
+    const receiptInput = document.getElementById(
+      "receipt-upload"
+    ) as HTMLInputElement;
+    fireEvent.change(receiptInput, {
+      target: {
+        files: [new File(["bad"], "receipt.jpg", { type: "image/jpeg" })],
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Server upload error")).toBeTruthy();
+    });
+    expect(screen.queryByText(/Nakahanda ang preview/i)).toBeNull();
+    unmountCheckout();
+
+    // CustomTariBuilder clears previewUrl on failed upload
+    render(
+      <CartProvider>
+        <CustomTariBuilder settings={DEMO_STORE_SETTINGS} options={[]} />
+      </CartProvider>
+    );
+    const sampleInput = document.getElementById(
+      "custom-tari-photo"
+    ) as HTMLInputElement;
+    fireEvent.change(sampleInput, {
+      target: {
+        files: [new File(["bad"], "sample.png", { type: "image/png" })],
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Server upload error")).toBeTruthy();
+    });
+    expect(screen.queryByText(/Nakahanda ang preview/i)).toBeNull();
   });
 });

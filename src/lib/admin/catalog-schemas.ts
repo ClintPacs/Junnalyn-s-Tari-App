@@ -56,6 +56,10 @@ export function slugifyProductTitle(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+const SAFE_STORAGE_ASSET_PATH_REGEX =
+  /^(products|qr|brand)\/[a-zA-Z0-9][a-zA-Z0-9._/-]*$/;
+const SAFE_LOCAL_ASSET_PATH_REGEX = /^\/[a-zA-Z0-9][a-zA-Z0-9._/-]*$/;
+
 export function isSafePublicAssetPath(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -68,15 +72,24 @@ export function isSafePublicAssetPath(value: string): boolean {
   ) {
     return false;
   }
-  const lower = trimmed.toLowerCase();
-  if (
-    lower.startsWith("javascript:") ||
-    lower.startsWith("vbscript:") ||
-    lower.startsWith("data:")
-  ) {
+  if (/^https:\/\//i.test(trimmed)) {
+    if (/\s/.test(trimmed)) {
+      return false;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === "https:" && Boolean(parsed.hostname);
+    } catch {
+      return false;
+    }
+  }
+  if (trimmed.includes("//") || trimmed.split("/").some((seg) => seg === ".")) {
     return false;
   }
-  return true;
+  return (
+    SAFE_STORAGE_ASSET_PATH_REGEX.test(trimmed) ||
+    SAFE_LOCAL_ASSET_PATH_REGEX.test(trimmed)
+  );
 }
 
 export function isSafeHttpsUrlOrEmpty(value: string): boolean {
@@ -97,7 +110,7 @@ export function isSafeHttpsUrlOrEmpty(value: string): boolean {
 
 export const productPatchSchema = productMutationSchema
   .partial()
-  .refine((data) => Object.keys(data).length > 0, {
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
     message: "Walang pagbabagong ipinadala para sa produkto.",
   });
 
@@ -167,7 +180,7 @@ export type CustomTariOptionMutationPayload = z.infer<
 export const customTariOptionPatchSchema = customTariOptionMutationSchema
   .omit({ group_key: true })
   .partial()
-  .refine((data) => Object.keys(data).length > 0, {
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
     message: "Walang pagbabagong ipinadala para sa opsyon.",
   });
 
@@ -303,7 +316,7 @@ export type PaymentQrMutationPayload = z.infer<
 
 export const paymentQrPatchSchema = paymentQrMutationSchema
   .partial()
-  .refine((data) => Object.keys(data).length > 0, {
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
     message: "Walang pagbabagong ipinadala para sa QR code.",
   });
 

@@ -38,9 +38,12 @@ import {
   archiveAdminProductService,
   createAdminProductService,
   customTariOptionMutationSchema,
+  customTariOptionPatchSchema,
   customTariSettingsSchema,
+  isSafePublicAssetPath,
   isSafeUuid,
   paymentQrMutationSchema,
+  paymentQrPatchSchema,
   productPatchSchema,
   slugifyProductTitle,
   storeSettingsMutationSchema,
@@ -94,14 +97,39 @@ const PRODUCT_2_UUID = "10000000-0000-4000-8000-000000000104";
 const OPTION_UUID = "20000000-0000-4000-8000-000000000001";
 const QR_UUID = "50000000-0000-4000-8000-000000000001";
 
+function buildMagicBytes(type: string, length: number): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(new ArrayBuffer(length)).fill(1);
+  if (type === "image/jpeg" && length >= 3) {
+    bytes[0] = 0xff;
+    bytes[1] = 0xd8;
+    bytes[2] = 0xff;
+  } else if (type === "image/png" && length >= 4) {
+    bytes[0] = 0x89;
+    bytes[1] = 0x50;
+    bytes[2] = 0x4e;
+    bytes[3] = 0x47;
+  } else if (type === "image/webp" && length >= 12) {
+    bytes[0] = 0x52;
+    bytes[1] = 0x49;
+    bytes[2] = 0x46;
+    bytes[3] = 0x46;
+    bytes[8] = 0x57;
+    bytes[9] = 0x45;
+    bytes[10] = 0x42;
+    bytes[11] = 0x50;
+  }
+  return bytes;
+}
+
 function makeFakeUploadFile(options: {
   name: string;
   type: string;
   size: number;
   byteLength?: number;
+  rawBytes?: Uint8Array;
 }) {
   const actualLength = options.byteLength ?? Math.min(options.size, 64);
-  const bytes = new Uint8Array(actualLength).fill(1);
+  const bytes = options.rawBytes ?? buildMagicBytes(options.type, actualLength);
   return {
     name: options.name,
     type: options.type,
@@ -248,7 +276,21 @@ describe("slugifyProductTitle & validation schemas (Task 8)", () => {
 
     expect(productPatchSchema.safeParse({ in_stock: false }).success).toBe(true);
     expect(productPatchSchema.safeParse({}).success).toBe(false);
+    expect(
+      productPatchSchema.safeParse({ in_stock: undefined, title: undefined })
+        .success
+    ).toBe(false);
     expect(productPatchSchema.safeParse({ unit_price: -1 }).success).toBe(false);
+
+    expect(
+      customTariOptionPatchSchema.safeParse({ label: undefined }).success
+    ).toBe(false);
+    expect(
+      paymentQrPatchSchema.safeParse({
+        label: undefined,
+        is_active: undefined,
+      }).success
+    ).toBe(false);
   });
 
   it("validates customTariSettingsSchema enforcing deposit_percent strictly between 10 and 90", () => {
@@ -383,6 +425,28 @@ describe("slugifyProductTitle & validation schemas (Task 8)", () => {
 
     expect(isSafeUuid(PRODUCT_UUID)).toBe(true);
     expect(isSafeUuid("not-a-uuid")).toBe(false);
+
+    expect(isSafePublicAssetPath("products/2026-12/blade.jpg")).toBe(true);
+    expect(isSafePublicAssetPath("qr/2026-12/gcash.png")).toBe(true);
+    expect(isSafePublicAssetPath("brand/logo.webp")).toBe(true);
+    expect(isSafePublicAssetPath("/icons/icon-192.svg")).toBe(true);
+    expect(
+      isSafePublicAssetPath(
+        "https://example.supabase.co/storage/v1/object/public/public-assets/products/a.jpg"
+      )
+    ).toBe(true);
+
+    for (const unsafePath of [
+      "http://example.com/a.jpg",
+      "data:image/png;base64,AAAA",
+      "//evil.example.com/a.jpg",
+      "receipts/2026-12/private.jpg",
+      "products/.",
+      "products/../secret.jpg",
+      "/./secret.jpg",
+    ]) {
+      expect(isSafePublicAssetPath(unsafePath)).toBe(false);
+    }
   });
 });
 
@@ -540,6 +604,58 @@ describe("uploadPublicAssetService & POST /api/admin/uploads/public-asset", () =
       })
     );
     expect(badMimeRes.status).toBe(400);
+
+    const spoofedJpg = await uploadPublicAssetService(
+      {
+        folder: "products",
+        file: makeFakeUploadFile({
+          name: "spoof.jpg",
+          type: "image/jpeg",
+          size: 128,
+          rawBytes: new TextEncoder().encode("<html>not a jpg</html>"),
+        }),
+      },
+      {
+        uploadToStorage: async () => ({ error: null }),
+      }
+    );
+    expect(spoofedJpg.ok).toBe(false);
+    if (!spoofedJpg.ok) {
+      expect(spoofedJpg.status).toBe(400);
+    }
+
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    try {
+      mockRequireAdminSession.mockResolvedValueOnce({
+        ok: true,
+        userId: "admin-1",
+        email: "owner@shop.ph",
+      });
+      const validPngBytes = buildMagicBytes("image/png", 32);
+      const validFileLike = new File([validPngBytes], "valid.png", {
+        type: "image/png",
+      });
+      Object.defineProperty(validFileLike, "arrayBuffer", {
+        value: async () => validPngBytes.buffer,
+      });
+      const envMissingReq = {
+        formData: async () =>
+          new Map<string, FormDataEntryValue>([
+            ["folder", "products"],
+            ["file", validFileLike],
+          ]),
+      } as unknown as Request;
+      const envMissingRes = await uploadPublicAssetPost(envMissingReq);
+      expect(envMissingRes.status).toBe(503);
+      const envMissingBody = (await envMissingRes.json()) as { error?: string };
+      expect(envMissingBody.error).toMatch(/service role/i);
+    } finally {
+      if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      if (prevKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+    }
   });
 });
 
@@ -748,6 +864,36 @@ describe("Authenticated Admin Catalog & Settings API Routes (401/403 guards, 404
       ).status
     ).toBe(404);
 
+    expect(fromSpy).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 on empty update_option PATCH to /api/admin/custom-tari without hitting Supabase", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+
+    mockRequireAdminSession.mockResolvedValue({
+      ok: true,
+      userId: "admin-1",
+      email: "owner@shop.ph",
+    });
+
+    const fromSpy = vi.fn();
+    mockCreateAdminSupabaseClient.mockReturnValue({ from: fromSpy });
+
+    const emptyUpdateRes = await adminCustomTariPatch(
+      new Request("http://localhost:3000/api/admin/custom-tari", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_option",
+          optionId: OPTION_UUID,
+        }),
+      })
+    );
+
+    expect(emptyUpdateRes.status).toBe(400);
+    const body = (await emptyUpdateRes.json()) as { error?: string };
+    expect(body.error).toMatch(/walang pagbabago/i);
     expect(fromSpy).not.toHaveBeenCalled();
   });
 

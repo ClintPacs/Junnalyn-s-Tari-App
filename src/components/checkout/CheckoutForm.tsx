@@ -110,6 +110,9 @@ export function CheckoutForm({
   >({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittedOrderCode, setSubmittedOrderCode] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     return () => {
@@ -270,11 +273,22 @@ export function CheckoutForm({
     setReceiptUploadError(null);
     clearFieldError("paymentProof");
 
+    const resetReceiptPreview = () => {
+      setReceiptImagePath(null);
+      setReceiptPreviewUrl((prev) => {
+        if (prev) {
+          URL.revokeObjectURL(prev);
+        }
+        return null;
+      });
+    };
+
     if (
       !ALLOWED_IMAGE_MIME_TYPES.includes(
         file.type as (typeof ALLOWED_IMAGE_MIME_TYPES)[number]
       )
     ) {
+      resetReceiptPreview();
       setReceiptUploadError(
         "Larawan na JPG, PNG, o WebP lamang ang puwedeng i-upload."
       );
@@ -286,6 +300,7 @@ export function CheckoutForm({
       const compressed = await compressImageFile(file, 1600, 0.82);
 
       if (compressed.size > MAX_UPLOAD_BYTES) {
+        resetReceiptPreview();
         setReceiptUploadError(
           "Masyadong malaki ang larawan (maximum 5 MB). Pumili ng mas maliit na screenshot."
         );
@@ -315,7 +330,7 @@ export function CheckoutForm({
       } | null;
 
       if (!response.ok || !data?.path) {
-        setReceiptImagePath(null);
+        resetReceiptPreview();
         setReceiptUploadError(
           data?.error ??
             "Hindi na-upload ang screenshot sa server. Puwedeng ilagay na lang muna ang Reference Number o i-send sa Messenger pagkatapos."
@@ -325,7 +340,7 @@ export function CheckoutForm({
 
       setReceiptImagePath(data.path);
     } catch {
-      setReceiptImagePath(null);
+      resetReceiptPreview();
       setReceiptUploadError(
         "Nagkaroon ng problema sa pag-upload ng receipt. Pakisubukan muli o ilagay ang Reference Number."
       );
@@ -486,6 +501,7 @@ export function CheckoutForm({
       }
 
       saveOrderConfirmationSnapshot(data.order, data.items, settings);
+      setSubmittedOrderCode(data.orderCode);
       clearCart();
       router.push(`/order/${encodeURIComponent(data.orderCode)}`);
     } catch {
@@ -507,6 +523,27 @@ export function CheckoutForm({
           Sandali lang po, inihahanda ang checkout form.
         </p>
       </div>
+    );
+  }
+
+  if (submittedOrderCode) {
+    return (
+      <section
+        role="status"
+        className="rounded-2xl border-2 border-[var(--color-success)] bg-[var(--color-card)] p-6 text-center sm:p-10"
+      >
+        <CheckCircle2
+          className="mx-auto mb-3 h-12 w-12 text-[var(--color-success)]"
+          aria-hidden={true}
+        />
+        <h2 className="text-2xl font-bold text-[var(--color-foreground)]">
+          Natanggap ang order, binubuksan ang detalye...
+        </h2>
+        <p className="mx-auto mt-2 max-w-lg text-[17px] text-[var(--color-muted-foreground)] tabular-nums">
+          Order Code: <strong>{submittedOrderCode}</strong>. Sandali lang po,
+          inihahanda ang iyong kumpirmasyon.
+        </p>
+      </section>
     );
   }
 
@@ -930,12 +967,17 @@ export function CheckoutForm({
                         >
                           Babayaran pagdating ng order: {formatPhp(fixedSubtotal)}
                         </span>
-                      ) : (
+                      ) : depositAllowed ? (
                         <span className="mt-1 block text-sm font-semibold text-[var(--color-warning)]">
                           Hindi available ang buong cash dahil kailangan ng{" "}
                           {settings.deposit_percent}% QR downpayment para sa
                           custom tari. Pumili ng QR Downpayment o Full QR sa
                           ibaba.
+                        </span>
+                      ) : (
+                        <span className="mt-1 block text-sm font-semibold text-[var(--color-warning)]">
+                          Hindi available ang buong cash para sa custom tari.
+                          Pumili ng Full Payment via Bank / E-Wallet QR sa ibaba.
                         </span>
                       )}
                     </div>

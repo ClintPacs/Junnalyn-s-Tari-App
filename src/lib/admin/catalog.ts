@@ -533,7 +533,7 @@ export async function updateAdminCustomTariOptionService(
   deps: Pick<AdminCatalogDeps, "updateCustomTariOption">
 ): Promise<
   | { ok: true; status: 200; option: CustomTariOption }
-  | { ok: false; status: 404 | 500; error: string }
+  | { ok: false; status: 400 | 404 | 500; error: string }
 > {
   const cleanId = optionId.trim();
   if (!isSafeUuid(cleanId)) {
@@ -550,6 +550,14 @@ export async function updateAdminCustomTariOptionService(
     dbPatch.price_delta = roundPhp(patch.price_delta);
   if (patch.is_active !== undefined) dbPatch.is_active = patch.is_active;
   if (patch.sort_order !== undefined) dbPatch.sort_order = patch.sort_order;
+
+  if (Object.keys(dbPatch).length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Walang pagbabagong ipinadala para sa opsyon.",
+    };
+  }
 
   try {
     const option = await deps.updateCustomTariOption(cleanId, dbPatch);
@@ -676,7 +684,7 @@ export async function updateAdminQrCodeService(
   deps: Pick<AdminCatalogDeps, "updateQrCode">
 ): Promise<
   | { ok: true; status: 200; qrCode: PaymentQrCode }
-  | { ok: false; status: 404 | 500; error: string }
+  | { ok: false; status: 400 | 404 | 500; error: string }
 > {
   const cleanId = qrId.trim();
   if (!isSafeUuid(cleanId)) {
@@ -697,6 +705,14 @@ export async function updateAdminQrCodeService(
     dbPatch.image_path = patch.image_path.trim();
   if (patch.is_active !== undefined) dbPatch.is_active = patch.is_active;
   if (patch.sort_order !== undefined) dbPatch.sort_order = patch.sort_order;
+
+  if (Object.keys(dbPatch).length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Walang pagbabagong ipinadala para sa QR code.",
+    };
+  }
 
   try {
     const qrCode = await deps.updateQrCode(cleanId, dbPatch);

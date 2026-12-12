@@ -174,7 +174,7 @@ export const DEMO_PRODUCTS: Product[] = [
     in_stock: false,
     stock_note: "Sold Out muna — magpareserba sa Custom Tari",
     description:
-      "Klassikong tuwid na tari na 2.5 pulgada gawa sa piling bakal na molye. Pansamantalang ubos na ang ready-made stock.",
+      "Klasikong tuwid na tari na 2.5 pulgada gawa sa piling bakal na molye. Pansamantalang ubos na ang ready-made stock.",
     images: [buildBladePlaceholderSvg("straight")],
     is_archived: false,
     created_at: "2026-12-10T00:00:00Z",

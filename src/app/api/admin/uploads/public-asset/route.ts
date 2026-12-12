@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
+import { hasSupabaseAdminEnv } from "@/lib/admin/catalog";
+import { missingAdminEnvResponse } from "@/lib/admin/http";
 import {
   createSupabasePublicAssetUploadDeps,
-  uploadPublicAssetService,
+  preparePublicAssetUpload,
+  uploadPreparedPublicAsset,
   type UploadPublicAssetLike,
 } from "@/lib/admin/upload-public-asset";
 import { requireAdminSession } from "@/lib/auth/admin";
@@ -43,11 +46,24 @@ export async function POST(request: Request) {
       }
     : null;
 
-  const result = await uploadPublicAssetService(
-    {
-      folder: typeof rawFolder === "string" ? rawFolder : null,
-      file: fileLike,
-    },
+  const prepared = await preparePublicAssetUpload({
+    folder: typeof rawFolder === "string" ? rawFolder : null,
+    file: fileLike,
+  });
+
+  if (!prepared.ok) {
+    return NextResponse.json(
+      { error: prepared.error },
+      { status: prepared.status }
+    );
+  }
+
+  if (!hasSupabaseAdminEnv()) {
+    return missingAdminEnvResponse();
+  }
+
+  const result = await uploadPreparedPublicAsset(
+    prepared.data,
     createSupabasePublicAssetUploadDeps()
   );
 

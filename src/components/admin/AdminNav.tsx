@@ -224,6 +224,7 @@ export function AdminNav({
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card)] px-4 py-3 lg:hidden">
           <button
             type="button"
+            aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(true)}
             className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-base font-bold text-[var(--color-foreground)]"
           >

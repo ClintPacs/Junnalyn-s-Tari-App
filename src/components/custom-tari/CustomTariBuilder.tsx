@@ -204,11 +204,22 @@ export function CustomTariBuilder({
 
     setUploadError(null);
 
+    const resetSamplePreview = () => {
+      setReferenceImagePath(null);
+      setPreviewUrl((prev) => {
+        if (prev) {
+          URL.revokeObjectURL(prev);
+        }
+        return null;
+      });
+    };
+
     if (
       !ALLOWED_IMAGE_MIME_TYPES.includes(
         file.type as (typeof ALLOWED_IMAGE_MIME_TYPES)[number]
       )
     ) {
+      resetSamplePreview();
       setUploadError(
         "Larawan na JPG, PNG, o WebP lamang ang puwedeng i-upload."
       );
@@ -221,6 +232,7 @@ export function CustomTariBuilder({
       const compressed = await compressImageFile(file, 1600, 0.82);
 
       if (compressed.size > MAX_UPLOAD_BYTES) {
+        resetSamplePreview();
         setUploadError(
           "Masyadong malaki ang larawan (lagpas 5 MB). Pumili ng mas maliit na photo."
         );
@@ -250,7 +262,7 @@ export function CustomTariBuilder({
       } | null;
 
       if (!response.ok || !data?.path) {
-        setReferenceImagePath(null);
+        resetSamplePreview();
         setUploadError(
           data?.error ??
             "Hindi na-upload ang sample photo sa server sa ngayon. Puwede mo pa ring ituloy ang pag-order at i-send sa Messenger pagkatapos."
@@ -260,7 +272,7 @@ export function CustomTariBuilder({
 
       setReferenceImagePath(data.path);
     } catch {
-      setReferenceImagePath(null);
+      resetSamplePreview();
       setUploadError(
         "Nagkaroon ng problema sa pag-upload ng larawan. Puwede mo pa ring ituloy ang pag-order at i-send ang sample photo sa Messenger."
       );
@@ -736,7 +748,7 @@ export function CustomTariBuilder({
                     Nadagdag sa cart: {addedFeedback}
                   </p>
                 </div>
-                <div className="flex flex-col gap-2.5">
+                <div className="flex flex-col gap-3">
                   <button
                     type="button"
                     onClick={openCart}

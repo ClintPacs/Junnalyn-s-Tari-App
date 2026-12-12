@@ -21,14 +21,26 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
   const {
     items,
     itemCount,
-    fixedSubtotal,
-    hasQuoteItems,
     isCartOpen,
     closeCart,
     updateQuantity,
     removeItem,
     clearCart,
   } = useCart();
+
+  const isItemForQuote = (item: (typeof items)[number]): boolean =>
+    item.itemType === "custom_tari" &&
+    (item.isForQuote ||
+      settings.custom_tari_quote_only ||
+      item.unitPrice === null);
+
+  const effectiveHasQuoteItems = items.some(isItemForQuote);
+  const effectiveFixedSubtotal = items.reduce((sum, item) => {
+    if (isItemForQuote(item) || item.unitPrice === null) {
+      return sum;
+    }
+    return sum + item.unitPrice * item.quantity;
+  }, 0);
 
   useEffect(() => {
     if (!isCartOpen) {
@@ -70,7 +82,7 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
             <div>
               <h2 className="text-xl font-bold leading-tight">Iyong Cart</h2>
               <p className="text-sm font-semibold text-[var(--color-muted-foreground)] tabular-nums">
-                {itemCount} {itemCount === 1 ? "piraso" : "piraso"} sa cart
+                {itemCount} piraso sa cart
               </p>
             </div>
           </div>
@@ -122,8 +134,11 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
             <ul className="space-y-4">
               {items.map((item) => {
                 const isCustom = item.itemType === "custom_tari";
+                const itemRequiresQuote = isItemForQuote(item);
                 const lineTotal =
-                  item.unitPrice === null ? null : item.unitPrice * item.quantity;
+                  itemRequiresQuote || item.unitPrice === null
+                    ? null
+                    : item.unitPrice * item.quantity;
                 const imageSrc =
                   item.itemType === "catalog"
                     ? getPublicAssetUrl(item.imagePath) ||
@@ -149,7 +164,7 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
                               ? "Custom Tari"
                               : PRODUCT_CATEGORY_LABELS[item.category]}
                           </span>
-                          {isCustom && item.isForQuote ? (
+                          {isCustom && itemRequiresQuote ? (
                             <span className="inline-flex items-center rounded-md bg-[var(--color-warning)] px-2.5 py-0.5 text-xs font-bold text-[var(--color-on-warning)]">
                               Pa-quote sa Seller
                             </span>
@@ -188,7 +203,7 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
 
                         <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
                           <span className="text-base font-semibold text-[var(--color-muted-foreground)] tabular-nums">
-                            {item.unitPrice === null
+                            {itemRequiresQuote || item.unitPrice === null
                               ? "Pa-quote pa ang presyo"
                               : `${formatPhp(item.unitPrice)} / piraso`}
                           </span>
@@ -251,13 +266,15 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
                 Subtotal ng mga Talim ({itemCount} pcs)
               </span>
               <span className="text-2xl font-bold text-[var(--color-foreground)] tabular-nums">
-                {hasQuoteItems && fixedSubtotal === 0
-                  ? "Pa-quote pa"
-                  : formatPhp(fixedSubtotal)}
+                {effectiveHasQuoteItems
+                  ? effectiveFixedSubtotal > 0
+                    ? `${formatPhp(effectiveFixedSubtotal)} + Pa-quote`
+                    : "Pa-quote pa"
+                  : formatPhp(effectiveFixedSubtotal)}
               </span>
             </div>
 
-            {hasQuoteItems ? (
+            {effectiveHasQuoteItems ? (
               <p className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 text-sm font-semibold text-[var(--color-warning)]">
                 May custom item na pa-quote sa cart. Ire-review muna ng seller
                 ang presyo bago magbayad.

@@ -6,6 +6,7 @@ import {
   type CreateOrderDeps,
 } from "@/lib/orders/create-order";
 import {
+  buildFallbackFromEmail,
   buildNewOrderEmailContent,
   sendNewOrderEmail,
 } from "@/lib/email/resend";
@@ -918,6 +919,8 @@ describe("createOrderService", () => {
       "https://evil.example.com/receipt.jpg",
       "receipts/2026-12/%2e%2e/secret.jpg",
       "receipts/2026-12/..",
+      "receipts/2026-12/.",
+      "receipts/2026-12/.hidden",
       "references/2026-12/11111111-2222-4333-8444-555555555555.jpg",
     ]) {
       const res = await createOrderService(
@@ -942,6 +945,8 @@ describe("createOrderService", () => {
       "fake.jpg",
       "https://evil.example.com/ref.jpg",
       "references/2026-12/..",
+      "references/2026-12/.",
+      "references/2026-12/.hidden",
       "receipts/2026-12/11111111-2222-4333-8444-555555555555.jpg",
     ]) {
       const res = await createOrderService(
@@ -968,5 +973,14 @@ describe("createOrderService", () => {
         expect(res.error).toMatch(/sample photo/i);
       }
     }
+  });
+
+  it("sanitizes and quotes store_name in fallback fromEmail header", () => {
+    expect(
+      buildFallbackFromEmail('Pandayan <Evil>\r\n"Test"\\Shop')
+    ).toBe('"Pandayan Evil TestShop" <onboarding@resend.dev>');
+    expect(buildFallbackFromEmail('"""<>\\')).toBe(
+      '"Gaff & Garol Store" <onboarding@resend.dev>'
+    );
   });
 });
