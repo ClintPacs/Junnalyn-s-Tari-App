@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
+import { STORE_CATEGORY_CHANGE_EVENT } from "@/lib/data/catalog-utils";
 import { normalizePhPhone } from "@/lib/domain/phone";
 import type { PublicStoreSettings } from "@/types/store";
 
@@ -113,6 +114,9 @@ function SidebarContent({
         <nav aria-label="Pangunahing Menu" className="space-y-2">
           <Link
             href="/"
+            aria-current={
+              pathname === "/" && activeCategory === "all" ? "page" : undefined
+            }
             onClick={() => {
               onSelectCategory("all");
               onNavigate?.();
@@ -127,6 +131,11 @@ function SidebarContent({
 
           <Link
             href="/?category=pre_cut_garol"
+            aria-current={
+              pathname === "/" && activeCategory === "pre_cut_garol"
+                ? "page"
+                : undefined
+            }
             onClick={() => {
               onSelectCategory("pre_cut_garol");
               onNavigate?.();
@@ -143,6 +152,11 @@ function SidebarContent({
 
           <Link
             href="/?category=ready_made_tari"
+            aria-current={
+              pathname === "/" && activeCategory === "ready_made_tari"
+                ? "page"
+                : undefined
+            }
             onClick={() => {
               onSelectCategory("ready_made_tari");
               onNavigate?.();
@@ -160,6 +174,7 @@ function SidebarContent({
           {settings.custom_tari_enabled ? (
             <Link
               href="/custom-tari"
+              aria-current={pathname === "/custom-tari" ? "page" : undefined}
               onClick={onNavigate}
               className={navLinkClass(pathname === "/custom-tari", true)}
             >
@@ -189,6 +204,7 @@ function SidebarContent({
 
           <Link
             href="/track"
+            aria-current={pathname === "/track" ? "page" : undefined}
             onClick={onNavigate}
             className={navLinkClass(pathname === "/track")}
           >
@@ -273,12 +289,30 @@ export function StoreSidebar({
       const params = new URLSearchParams(window.location.search);
       setActiveCategory(params.get("category") ?? "all");
     };
+    const handleCategoryChangeEvent = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (
+        detail === "all" ||
+        detail === "pre_cut_garol" ||
+        detail === "ready_made_tari"
+      ) {
+        setActiveCategory(detail);
+        return;
+      }
+      syncFromLocation();
+    };
     syncFromLocation();
     window.addEventListener("popstate", syncFromLocation);
-    window.addEventListener("gg-category-change", syncFromLocation);
+    window.addEventListener(
+      STORE_CATEGORY_CHANGE_EVENT,
+      handleCategoryChangeEvent
+    );
     return () => {
       window.removeEventListener("popstate", syncFromLocation);
-      window.removeEventListener("gg-category-change", syncFromLocation);
+      window.removeEventListener(
+        STORE_CATEGORY_CHANGE_EVENT,
+        handleCategoryChangeEvent
+      );
     };
   }, [pathname]);
 

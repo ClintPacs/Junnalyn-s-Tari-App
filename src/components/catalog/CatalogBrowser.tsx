@@ -19,6 +19,7 @@ import {
   getBladeFallbackArt,
   getCatalogFilterOptions,
   getPublicAssetUrl,
+  STORE_CATEGORY_CHANGE_EVENT,
   type CatalogCategoryFilter,
 } from "@/lib/data/catalog-utils";
 import { formatPhp, PRODUCT_CATEGORY_LABELS } from "@/lib/domain/tagalog";
@@ -82,7 +83,11 @@ export function CatalogBrowser({
       nextCategory === "all" ? "/" : `/?category=${nextCategory}`;
     router.replace(nextUrl, { scroll: false });
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("gg-category-change"));
+      window.dispatchEvent(
+        new CustomEvent<CatalogCategoryFilter>(STORE_CATEGORY_CHANGE_EVENT, {
+          detail: nextCategory,
+        })
+      );
     }
   };
 
@@ -95,7 +100,11 @@ export function CatalogBrowser({
     setSearch("");
     router.replace("/", { scroll: false });
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("gg-category-change"));
+      window.dispatchEvent(
+        new CustomEvent<CatalogCategoryFilter>(STORE_CATEGORY_CHANGE_EVENT, {
+          detail: "all",
+        })
+      );
     }
   };
 

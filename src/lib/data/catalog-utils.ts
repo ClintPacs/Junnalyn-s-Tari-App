@@ -8,6 +8,8 @@ import type {
 
 export type CatalogCategoryFilter = "all" | ProductCategory;
 
+export const STORE_CATEGORY_CHANGE_EVENT = "gg-category-change";
+
 export interface CatalogFilters {
   category?: CatalogCategoryFilter;
   finishStage?: string;
