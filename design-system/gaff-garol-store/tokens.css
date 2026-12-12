@@ -1,0 +1,31 @@
+/* Design Tokens — Gaff & Garol Store (ui-ux-pro-max Heritage Craft + Older-User Accessibility) */
+:root {
+  --color-background: #FAFAF9;
+  --color-foreground: #0C0A09;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #0C0A09;
+  --color-muted: #F5F5F4;
+  --color-muted-foreground: #44403C;
+  --color-border: #D6D3D1;
+  --color-primary: #1C1917;
+  --color-on-primary: #FFFFFF;
+  --color-secondary: #44403C;
+  --color-on-secondary: #FFFFFF;
+  --color-accent: #A16207;
+  --color-accent-hover: #854D0E;
+  --color-on-accent: #FFFFFF;
+  --color-success: #15803D;
+  --color-on-success: #FFFFFF;
+  --color-warning: #B45309;
+  --color-on-warning: #FFFFFF;
+  --color-destructive: #DC2626;
+  --color-on-destructive: #FFFFFF;
+  --color-ring: #A16207;
+  --font-heading: var(--font-lexend), "Lexend", system-ui, sans-serif;
+  --font-body: var(--font-source-sans), "Source Sans 3", system-ui, sans-serif;
+  --space-xs: 4px;
+  --space-sm: 12px;
+  --space-md: 20px;
+  --space-lg: 28px;
+  --space-xl: 40px;
+}
