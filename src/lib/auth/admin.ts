@@ -53,10 +53,8 @@ export function verifyAdminUser(
 /**
  * Restricts post-login redirects to safe internal /admin/* routes (excluding /admin/login).
  */
-export function sanitizeAdminNextPath(
-  nextPath: string | null | undefined
-): string {
-  if (!nextPath) {
+export function sanitizeAdminNextPath(nextPath: unknown): string {
+  if (typeof nextPath !== "string" || !nextPath) {
     return DEFAULT_ADMIN_REDIRECT;
   }
 

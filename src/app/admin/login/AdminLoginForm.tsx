@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -15,6 +15,8 @@ import {
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const FORBIDDEN_ERROR_MESSAGE =
+  "Walang pahintulot ang account na ito sa Admin. Gamitin ang tamang email ng may-ari.";
 
 function mapSupabaseLoginError(message: string): string {
   const normalized = message.toLowerCase();
@@ -46,10 +48,12 @@ function resolveSafeClientRedirect(nextPath: string): string {
 export function AdminLoginForm({
   nextPath,
   initialError,
+  errorSyncKey,
   supabaseConfigured,
 }: {
   nextPath: string;
   initialError?: string | null;
+  errorSyncKey?: string;
   supabaseConfigured: boolean;
 }) {
   const router = useRouter();
@@ -59,11 +63,18 @@ export function AdminLoginForm({
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(() =>
-    initialError === "forbidden"
-      ? "Walang pahintulot ang account na ito sa Admin. Gamitin ang tamang email ng may-ari."
-      : null
+    initialError === "forbidden" ? FORBIDDEN_ERROR_MESSAGE : null
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (initialError === "forbidden") {
+      setFormError(FORBIDDEN_ERROR_MESSAGE);
+      setIsSubmitting(false);
+    } else {
+      setFormError((prev) => (prev === FORBIDDEN_ERROR_MESSAGE ? null : prev));
+    }
+  }, [initialError, errorSyncKey]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

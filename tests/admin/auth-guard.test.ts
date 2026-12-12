@@ -177,6 +177,12 @@ describe("sanitizeAdminNextPath (open redirect protection)", () => {
     expect(sanitizeAdminNextPath("/admin")).toBe("/admin/orders");
     expect(sanitizeAdminNextPath(null)).toBe("/admin/orders");
     expect(sanitizeAdminNextPath("")).toBe("/admin/orders");
+    expect(
+      sanitizeAdminNextPath(["/admin/orders", "/admin/products"] as unknown as string)
+    ).toBe("/admin/orders");
+    expect(sanitizeAdminNextPath(123 as unknown as string)).toBe(
+      "/admin/orders"
+    );
   });
 });
 
@@ -526,5 +532,81 @@ describe("AdminLayout isolation, AdminNav, and AdminLoginForm UI", () => {
         searchParams: Promise.resolve({ next: "/admin/settings" }),
       })
     ).rejects.toThrow("NEXT_REDIRECT:/admin/settings");
+  });
+
+  it("handles repeated ?next= and ?error= array searchParams on AdminLoginPage without crashing", async () => {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+    const element = await AdminLoginPage({
+      searchParams: Promise.resolve({
+        next: ["/admin/products", "/admin/orders"],
+        error: ["forbidden"],
+      } as unknown as { next?: string; error?: string }),
+    });
+    render(element);
+
+    expect(
+      screen.getByText(/Walang pahintulot ang account na ito sa Admin/i)
+    ).toBeTruthy();
+
+    mockSignInWithPassword.mockResolvedValueOnce({
+      data: { user: { id: "u2", email: "owner@shop.ph" } },
+      error: null,
+    });
+
+    fireEvent.change(screen.getByLabelText(/Email ng Admin/i), {
+      target: { value: "owner@shop.ph" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/i), {
+      target: { value: "secret-pass" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Mag-login sa Admin/i }));
+
+    await waitFor(() => {
+      expect(mockRouterReplace).toHaveBeenCalledWith("/admin/products");
+    });
+  });
+
+  it("updates AdminLoginForm to show forbidden alert when initialError becomes forbidden after prior submit", async () => {
+    const { rerender } = render(
+      React.createElement(AdminLoginForm, {
+        nextPath: "/admin/orders",
+        supabaseConfigured: true,
+      })
+    );
+
+    mockSignInWithPassword.mockResolvedValueOnce({
+      data: { user: { id: "u9", email: "intruder@example.com" } },
+      error: null,
+    });
+
+    fireEvent.change(screen.getByLabelText(/Email ng Admin/i), {
+      target: { value: "intruder@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/i), {
+      target: { value: "valid-pass" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Mag-login sa Admin/i }));
+
+    await waitFor(() => {
+      expect(mockRouterReplace).toHaveBeenCalledWith("/admin/orders");
+    });
+
+    expect(
+      screen.queryByText(/Walang pahintulot ang account na ito sa Admin/i)
+    ).toBeNull();
+
+    rerender(
+      React.createElement(AdminLoginForm, {
+        nextPath: "/admin/orders",
+        initialError: "forbidden",
+        supabaseConfigured: true,
+      })
+    );
+
+    expect(
+      screen.getByText(/Walang pahintulot ang account na ito sa Admin/i)
+    ).toBeTruthy();
   });
 });
