@@ -1,0 +1,1098 @@
+// @vitest-environment jsdom
+import React from "react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockRequireAdminSession = vi.fn();
+const mockCreateAdminSupabaseClient = vi.fn();
+const mockRouterRefresh = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: mockRouterRefresh,
+  }),
+  usePathname: () => "/admin/products",
+  redirect: vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  }),
+}));
+
+vi.mock("@/lib/auth/admin", () => ({
+  requireAdminSession: () => mockRequireAdminSession(),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminSupabaseClient: () => mockCreateAdminSupabaseClient(),
+}));
+
+import {
+  archiveAdminProductService,
+  createAdminProductService,
+  customTariOptionMutationSchema,
+  customTariSettingsSchema,
+  isSafeUuid,
+  paymentQrMutationSchema,
+  productPatchSchema,
+  slugifyProductTitle,
+  storeSettingsMutationSchema,
+  updateAdminProductService,
+  type AdminCatalogDeps,
+} from "@/lib/admin/catalog";
+import {
+  uploadPublicAssetService,
+  type UploadPublicAssetDeps,
+} from "@/lib/admin/upload-public-asset";
+import { MAX_UPLOAD_BYTES, productMutationSchema } from "@/lib/domain/validation";
+import { POST as uploadPublicAssetPost } from "@/app/api/admin/uploads/public-asset/route";
+import {
+  GET as adminProductsGet,
+  POST as adminProductsPost,
+} from "@/app/api/admin/products/route";
+import {
+  DELETE as adminProductDelete,
+  PATCH as adminProductPatch,
+} from "@/app/api/admin/products/[id]/route";
+import {
+  DELETE as adminCustomTariDelete,
+  GET as adminCustomTariGet,
+  PATCH as adminCustomTariPatch,
+  POST as adminCustomTariPost,
+} from "@/app/api/admin/custom-tari/route";
+import {
+  GET as adminSettingsGet,
+  PATCH as adminSettingsPatch,
+} from "@/app/api/admin/settings/route";
+import {
+  GET as adminQrCodesGet,
+  POST as adminQrCodesPost,
+} from "@/app/api/admin/qr-codes/route";
+import {
+  DELETE as adminQrCodeDelete,
+  PATCH as adminQrCodePatch,
+} from "@/app/api/admin/qr-codes/[id]/route";
+import { ProductManager } from "@/components/admin/ProductManager";
+import { CustomTariSettingsManager } from "@/components/admin/CustomTariSettingsManager";
+import { StoreSettingsManager } from "@/components/admin/StoreSettingsManager";
+import type {
+  CustomTariOption,
+  PaymentQrCode,
+  Product,
+  StoreSettings,
+} from "@/types/store";
+
+const PRODUCT_UUID = "10000000-0000-4000-8000-000000000101";
+const PRODUCT_2_UUID = "10000000-0000-4000-8000-000000000104";
+const OPTION_UUID = "20000000-0000-4000-8000-000000000001";
+const QR_UUID = "50000000-0000-4000-8000-000000000001";
+
+function makeFakeUploadFile(options: {
+  name: string;
+  type: string;
+  size: number;
+  byteLength?: number;
+}) {
+  const actualLength = options.byteLength ?? Math.min(options.size, 64);
+  const bytes = new Uint8Array(actualLength).fill(1);
+  return {
+    name: options.name,
+    type: options.type,
+    size: options.size,
+    arrayBuffer: async () => bytes.buffer,
+  };
+}
+
+function makeSampleProduct(overrides: Partial<Product> = {}): Product {
+  return {
+    id: PRODUCT_UUID,
+    slug: "rough-garol-3-molye-walang-ring",
+    title: 'Rough Garol 3" Molye (Walang Ring)',
+    category: "pre_cut_garol",
+    finish_stage: "Rough Garol",
+    steel_type: "Molye",
+    length: '3.0"',
+    curve_style: "Single Curve",
+    ring_setup: "Walang Ring",
+    unit_price: 180,
+    in_stock: true,
+    stock_note: "Fresh cut mula sa pandayan",
+    description: "Matibay na garol mula sa molye.",
+    images: ["products/2026-12/sample-garol.jpg"],
+    is_archived: false,
+    created_at: "2026-12-13T00:00:00Z",
+    ...overrides,
+  };
+}
+
+function makeSampleSettings(
+  overrides: Partial<StoreSettings> = {}
+): StoreSettings {
+  return {
+    id: 1,
+    store_name: "Pandayan ng Tari at Garol",
+    tagline: "Matibay na Pre-Cut Garol, Ready-Made, at Custom Tari",
+    logo_path: null,
+    banner_path: null,
+    messenger_url: "https://m.me/pandayanngtari",
+    sms_number: "09171234567",
+    pickup_address: "San Pablo City, Laguna",
+    pickup_hours: "Lunes - Sabado, 8:00 AM - 6:00 PM",
+    pickup_instructions: "Mag-text muna bago pumunta.",
+    lbc_checkout_note:
+      "Hindi pa kasama ang shipping/LBC fee sa total. Puwedeng bayaran direkta sa courier.",
+    compliance_notice:
+      "Paalala: Para lamang sa mga lugar kung saan legal ang pagbebenta ng tari at garol.",
+    custom_tari_enabled: true,
+    custom_tari_base_price: 1200,
+    custom_tari_lead_time: "3–5 araw ang paggawa",
+    custom_tari_quote_only: false,
+    deposit_option_enabled: true,
+    deposit_required_for_custom: false,
+    deposit_percent: 50,
+    owner_alert_email: "owner@pandayan.ph",
+    updated_at: "2026-12-13T00:00:00Z",
+    ...overrides,
+  };
+}
+
+function makeSampleOption(
+  overrides: Partial<CustomTariOption> = {}
+): CustomTariOption {
+  return {
+    id: OPTION_UUID,
+    group_key: "curve",
+    label: "Double Slasher",
+    price_delta: 200,
+    is_active: true,
+    sort_order: 1,
+    created_at: "2026-12-13T00:00:00Z",
+    ...overrides,
+  };
+}
+
+function makeSampleQr(overrides: Partial<PaymentQrCode> = {}): PaymentQrCode {
+  return {
+    id: QR_UUID,
+    label: "GCash",
+    account_name: "Mang Tomas Panday",
+    account_number: "09171234567",
+    image_path: "qr/2026-12/gcash-qr.png",
+    is_active: true,
+    sort_order: 1,
+    created_at: "2026-12-13T00:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("slugifyProductTitle & validation schemas (Task 8)", () => {
+  it('converts "Rough Garol 3\\" Molye (With Ring)" to "rough-garol-3-molye-with-ring" and strips diacritics/quotes', () => {
+    expect(slugifyProductTitle('Rough Garol 3" Molye (With Ring)')).toBe(
+      "rough-garol-3-molye-with-ring"
+    );
+    expect(slugifyProductTitle("  Mañoso's Special Tari — 2.75\"!!!  ")).toBe(
+      "manosos-special-tari-2-75"
+    );
+    expect(slugifyProductTitle("---")).toBe("");
+  });
+
+  it("validates productMutationSchema and productPatchSchema", () => {
+    expect(
+      productMutationSchema.safeParse({
+        title: "",
+        category: "pre_cut_garol",
+        finish_stage: "Rough",
+        steel_type: "Molye",
+        length: '3.0"',
+        curve_style: "Single Curve",
+        ring_setup: "Walang Ring",
+        unit_price: 180,
+      }).success
+    ).toBe(false);
+
+    expect(
+      productMutationSchema.safeParse({
+        title: "Valid Garol",
+        category: "pre_cut_garol",
+        finish_stage: "Rough",
+        steel_type: "Molye",
+        length: '3.0"',
+        curve_style: "Single Curve",
+        ring_setup: "Walang Ring",
+        unit_price: -50,
+      }).success
+    ).toBe(false);
+
+    const validGarol = productMutationSchema.safeParse({
+      title: 'Rough Garol 3" Molye (With Ring)',
+      category: "pre_cut_garol",
+      finish_stage: "Rough Garol",
+      steel_type: "Molye",
+      length: '3.0"',
+      curve_style: "Single Curve",
+      ring_setup: "May Ring",
+      unit_price: 220.5,
+      in_stock: false,
+      stock_note: "Sold Out muna — next batch sa Biyernes",
+      description: "Pre-cut garol na matibay",
+      images: ["products/2026-12/garol-1.jpg"],
+    });
+    expect(validGarol.success).toBe(true);
+
+    expect(productPatchSchema.safeParse({ in_stock: false }).success).toBe(true);
+    expect(productPatchSchema.safeParse({}).success).toBe(false);
+    expect(productPatchSchema.safeParse({ unit_price: -1 }).success).toBe(false);
+  });
+
+  it("validates customTariSettingsSchema enforcing deposit_percent strictly between 10 and 90", () => {
+    const base = {
+      custom_tari_enabled: true,
+      custom_tari_base_price: 1200,
+      custom_tari_lead_time: "3–5 araw ang paggawa",
+      custom_tari_quote_only: false,
+      deposit_option_enabled: true,
+      deposit_required_for_custom: false,
+    };
+
+    for (const badPercent of [0, -10, 9, 91, 100, 50.5]) {
+      const res = customTariSettingsSchema.safeParse({
+        ...base,
+        deposit_percent: badPercent,
+      });
+      expect(res.success).toBe(false);
+    }
+
+    for (const goodPercent of [10, 50, 90]) {
+      const res = customTariSettingsSchema.safeParse({
+        ...base,
+        deposit_percent: goodPercent,
+      });
+      expect(res.success).toBe(true);
+    }
+
+    expect(
+      customTariSettingsSchema.safeParse({
+        ...base,
+        deposit_percent: 50,
+        custom_tari_base_price: -100,
+      }).success
+    ).toBe(false);
+
+    expect(
+      customTariOptionMutationSchema.safeParse({
+        group_key: "steel",
+        label: "Japanese Steel",
+        price_delta: 350,
+        is_active: true,
+        sort_order: 2,
+      }).success
+    ).toBe(true);
+
+    expect(
+      customTariOptionMutationSchema.safeParse({
+        group_key: "steel",
+        label: "Invalid Negative",
+        price_delta: -20,
+      }).success
+    ).toBe(false);
+  });
+
+  it("validates storeSettingsMutationSchema (safe https messenger_url, email, PH phone) and paymentQrMutationSchema", () => {
+    const validSettings = {
+      store_name: "Pandayan ng Tari",
+      tagline: "Matibay na talim",
+      logo_path: "brand/2026-12/logo.png",
+      banner_path: null,
+      compliance_notice:
+        "Paalala: Para lamang sa mga lugar kung saan legal ang tari at garol.",
+      messenger_url: "https://m.me/pandayanngtari",
+      sms_number: "09171234567",
+      owner_alert_email: "owner@shop.ph",
+      pickup_address: "San Pablo City, Laguna",
+      pickup_hours: "8am - 6pm",
+      pickup_instructions: "Mag-text muna",
+      lbc_checkout_note: "Hindi pa kasama ang shipping/LBC fee sa total.",
+    };
+
+    expect(storeSettingsMutationSchema.safeParse(validSettings).success).toBe(
+      true
+    );
+
+    expect(
+      storeSettingsMutationSchema.safeParse({
+        ...validSettings,
+        messenger_url: "",
+        sms_number: "",
+        owner_alert_email: "",
+      }).success
+    ).toBe(true);
+
+    for (const badUrl of [
+      "http://m.me/insecure",
+      "javascript:alert(1)",
+      "not-a-url",
+    ]) {
+      expect(
+        storeSettingsMutationSchema.safeParse({
+          ...validSettings,
+          messenger_url: badUrl,
+        }).success
+      ).toBe(false);
+    }
+
+    expect(
+      storeSettingsMutationSchema.safeParse({
+        ...validSettings,
+        owner_alert_email: "not-an-email",
+      }).success
+    ).toBe(false);
+
+    expect(
+      storeSettingsMutationSchema.safeParse({
+        ...validSettings,
+        sms_number: "12345",
+      }).success
+    ).toBe(false);
+
+    expect(
+      paymentQrMutationSchema.safeParse({
+        label: "GCash",
+        account_name: "Tomas Panday",
+        account_number: "09171234567",
+        image_path: "qr/2026-12/gcash.png",
+        is_active: true,
+        sort_order: 1,
+      }).success
+    ).toBe(true);
+
+    expect(
+      paymentQrMutationSchema.safeParse({
+        label: "GCash",
+        account_name: "Tomas",
+        account_number: "09171234567",
+        image_path: "",
+      }).success
+    ).toBe(false);
+
+    expect(isSafeUuid(PRODUCT_UUID)).toBe(true);
+    expect(isSafeUuid("not-a-uuid")).toBe(false);
+  });
+});
+
+describe("uploadPublicAssetService & POST /api/admin/uploads/public-asset", () => {
+  beforeEach(() => {
+    mockRequireAdminSession.mockReset();
+    mockCreateAdminSupabaseClient.mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("validates folder, MIME type, file size, and spoofed byteLength while ignoring original filename", async () => {
+    const uploaded: Array<{
+      bucket: string;
+      path: string;
+      contentType: string;
+    }> = [];
+    const deps: UploadPublicAssetDeps = {
+      now: () => new Date("2026-12-13T10:00:00Z"),
+      generateId: () => "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      uploadToStorage: async ({ bucket, path, contentType }) => {
+        uploaded.push({ bucket, path, contentType });
+        return { error: null };
+      },
+      getPublicUrl: (path) =>
+        `https://example.supabase.co/storage/v1/object/public/public-assets/${path}`,
+    };
+
+    const badFolder = await uploadPublicAssetService(
+      {
+        folder: "receipts",
+        file: makeFakeUploadFile({
+          name: "a.jpg",
+          type: "image/jpeg",
+          size: 512,
+        }),
+      },
+      deps
+    );
+    expect(badFolder.ok).toBe(false);
+    if (!badFolder.ok) {
+      expect(badFolder.status).toBe(400);
+    }
+
+    const badMime = await uploadPublicAssetService(
+      {
+        folder: "products",
+        file: makeFakeUploadFile({
+          name: "bad.svg",
+          type: "image/svg+xml",
+          size: 512,
+        }),
+      },
+      deps
+    );
+    expect(badMime.ok).toBe(false);
+    if (!badMime.ok) {
+      expect(badMime.status).toBe(400);
+    }
+
+    const tooBigSize = await uploadPublicAssetService(
+      {
+        folder: "qr",
+        file: makeFakeUploadFile({
+          name: "big.png",
+          type: "image/png",
+          size: MAX_UPLOAD_BYTES + 1,
+        }),
+      },
+      deps
+    );
+    expect(tooBigSize.ok).toBe(false);
+    if (!tooBigSize.ok) {
+      expect(tooBigSize.status).toBe(400);
+    }
+
+    const spoofedBody = await uploadPublicAssetService(
+      {
+        folder: "brand",
+        file: makeFakeUploadFile({
+          name: "spoof.webp",
+          type: "image/webp",
+          size: 100,
+          byteLength: MAX_UPLOAD_BYTES + 10,
+        }),
+      },
+      deps
+    );
+    expect(spoofedBody.ok).toBe(false);
+    if (!spoofedBody.ok) {
+      expect(spoofedBody.status).toBe(400);
+    }
+
+    const validRes = await uploadPublicAssetService(
+      {
+        folder: "products",
+        file: makeFakeUploadFile({
+          name: "../../evil.exe",
+          type: "image/png",
+          size: 1024,
+        }),
+      },
+      deps
+    );
+    expect(validRes).toEqual({
+      ok: true,
+      status: 200,
+      path: "products/2026-12/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.png",
+      publicUrl:
+        "https://example.supabase.co/storage/v1/object/public/public-assets/products/2026-12/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.png",
+    });
+    expect(uploaded[0]?.bucket).toBe("public-assets");
+  });
+
+  it("requires admin session (401/403) and rejects bad MIME (400) on POST /api/admin/uploads/public-asset", async () => {
+    mockRequireAdminSession.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      error: "Kailangan mag-login bilang Admin.",
+    });
+
+    const unauthForm = new FormData();
+    unauthForm.append("folder", "products");
+    unauthForm.append(
+      "file",
+      new File(["abc"], "photo.jpg", { type: "image/jpeg" })
+    );
+
+    const unauthRes = await uploadPublicAssetPost(
+      new Request("http://localhost:3000/api/admin/uploads/public-asset", {
+        method: "POST",
+        body: unauthForm,
+      })
+    );
+    expect(unauthRes.status).toBe(401);
+
+    mockRequireAdminSession.mockResolvedValueOnce({
+      ok: true,
+      userId: "admin-1",
+      email: "owner@shop.ph",
+    });
+    const badMimeForm = new FormData();
+    badMimeForm.append("folder", "products");
+    badMimeForm.append(
+      "file",
+      new File(["%PDF"], "doc.pdf", { type: "application/pdf" })
+    );
+
+    const badMimeRes = await uploadPublicAssetPost(
+      new Request("http://localhost:3000/api/admin/uploads/public-asset", {
+        method: "POST",
+        body: badMimeForm,
+      })
+    );
+    expect(badMimeRes.status).toBe(400);
+  });
+});
+
+describe("Authenticated Admin Catalog & Settings API Routes (401/403 guards, 404 UUID safety, CRUD)", () => {
+  beforeEach(() => {
+    mockRequireAdminSession.mockReset();
+    mockCreateAdminSupabaseClient.mockReset();
+  });
+
+  it("rejects unauthenticated (401) and forbidden (403) requests across all Task 8 admin endpoints", async () => {
+    mockRequireAdminSession.mockResolvedValue({
+      ok: false,
+      status: 401,
+      error: "Kailangan mag-login bilang Admin.",
+    });
+
+    expect(
+      (
+        await adminProductsGet(
+          new Request("http://localhost:3000/api/admin/products")
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await adminProductsPost(
+          new Request("http://localhost:3000/api/admin/products", {
+            method: "POST",
+            body: JSON.stringify({}),
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await adminProductPatch(
+          new Request(`http://localhost:3000/api/admin/products/${PRODUCT_UUID}`, {
+            method: "PATCH",
+            body: JSON.stringify({ in_stock: false }),
+          }),
+          { params: Promise.resolve({ id: PRODUCT_UUID }) }
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await adminProductDelete(
+          new Request(`http://localhost:3000/api/admin/products/${PRODUCT_UUID}`, {
+            method: "DELETE",
+          }),
+          { params: Promise.resolve({ id: PRODUCT_UUID }) }
+        )
+      ).status
+    ).toBe(401);
+    expect((await adminCustomTariGet()).status).toBe(401);
+    expect(
+      (
+        await adminCustomTariPatch(
+          new Request("http://localhost:3000/api/admin/custom-tari", {
+            method: "PATCH",
+            body: JSON.stringify({}),
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await adminCustomTariPost(
+          new Request("http://localhost:3000/api/admin/custom-tari", {
+            method: "POST",
+            body: JSON.stringify({}),
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await adminCustomTariDelete(
+          new Request(
+            `http://localhost:3000/api/admin/custom-tari?id=${OPTION_UUID}`,
+            { method: "DELETE" }
+          )
+        )
+      ).status
+    ).toBe(401);
+    expect((await adminSettingsGet()).status).toBe(401);
+    expect(
+      (
+        await adminSettingsPatch(
+          new Request("http://localhost:3000/api/admin/settings", {
+            method: "PATCH",
+            body: JSON.stringify({}),
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect((await adminQrCodesGet()).status).toBe(401);
+    expect(
+      (
+        await adminQrCodesPost(
+          new Request("http://localhost:3000/api/admin/qr-codes", {
+            method: "POST",
+            body: JSON.stringify({}),
+          })
+        )
+      ).status
+    ).toBe(401);
+
+    mockRequireAdminSession.mockResolvedValue({
+      ok: false,
+      status: 403,
+      error: "Walang pahintulot ang account na ito sa Admin.",
+    });
+
+    expect(
+      (
+        await adminQrCodePatch(
+          new Request(`http://localhost:3000/api/admin/qr-codes/${QR_UUID}`, {
+            method: "PATCH",
+            body: JSON.stringify({ is_active: false }),
+          }),
+          { params: Promise.resolve({ id: QR_UUID }) }
+        )
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await adminQrCodeDelete(
+          new Request(`http://localhost:3000/api/admin/qr-codes/${QR_UUID}`, {
+            method: "DELETE",
+          }),
+          { params: Promise.resolve({ id: QR_UUID }) }
+        )
+      ).status
+    ).toBe(403);
+  });
+
+  it("returns 404 on invalid/non-UUID [id] endpoints without hitting Supabase (prevents 22P02 500)", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+
+    mockRequireAdminSession.mockResolvedValue({
+      ok: true,
+      userId: "admin-1",
+      email: "owner@shop.ph",
+    });
+
+    const fromSpy = vi.fn();
+    mockCreateAdminSupabaseClient.mockReturnValue({ from: fromSpy });
+
+    expect(
+      (
+        await adminProductPatch(
+          new Request("http://localhost:3000/api/admin/products/bad-id", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ in_stock: false }),
+          }),
+          { params: Promise.resolve({ id: "bad-id" }) }
+        )
+      ).status
+    ).toBe(404);
+
+    expect(
+      (
+        await adminProductDelete(
+          new Request("http://localhost:3000/api/admin/products/bad-id", {
+            method: "DELETE",
+          }),
+          { params: Promise.resolve({ id: "bad-id" }) }
+        )
+      ).status
+    ).toBe(404);
+
+    expect(
+      (
+        await adminQrCodePatch(
+          new Request("http://localhost:3000/api/admin/qr-codes/bad-id", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ is_active: false }),
+          }),
+          { params: Promise.resolve({ id: "bad-id" }) }
+        )
+      ).status
+    ).toBe(404);
+
+    expect(
+      (
+        await adminQrCodeDelete(
+          new Request("http://localhost:3000/api/admin/qr-codes/bad-id", {
+            method: "DELETE",
+          }),
+          { params: Promise.resolve({ id: "bad-id" }) }
+        )
+      ).status
+    ).toBe(404);
+
+    expect(
+      (
+        await adminCustomTariDelete(
+          new Request("http://localhost:3000/api/admin/custom-tari?id=bad-id", {
+            method: "DELETE",
+          })
+        )
+      ).status
+    ).toBe(404);
+
+    expect(fromSpy).not.toHaveBeenCalled();
+  });
+
+  it("handles product creation with slug conflict suffix, 1-tap stock update, and soft-archiving", async () => {
+    const existingProducts: Product[] = [makeSampleProduct()];
+    const deps: Pick<
+      AdminCatalogDeps,
+      "findProductBySlug" | "insertProduct" | "findProductById" | "updateProduct"
+    > = {
+      findProductBySlug: async (slug) =>
+        existingProducts.find((p) => p.slug === slug) ?? null,
+      insertProduct: async (input) => {
+        const created: Product = {
+          id: PRODUCT_2_UUID,
+          ...input,
+          created_at: "2026-12-13T05:00:00Z",
+        };
+        existingProducts.push(created);
+        return created;
+      },
+      findProductById: async (id) =>
+        existingProducts.find((p) => p.id === id) ?? null,
+      updateProduct: async (id, patch) => {
+        const idx = existingProducts.findIndex((p) => p.id === id);
+        if (idx === -1) return null;
+        existingProducts[idx] = { ...existingProducts[idx], ...patch };
+        return existingProducts[idx];
+      },
+    };
+
+    const created = await createAdminProductService(
+      {
+        title: 'Rough Garol 3" Molye (Walang Ring)',
+        category: "pre_cut_garol",
+        finish_stage: "Rough Garol",
+        steel_type: "Molye",
+        length: '3.0"',
+        curve_style: "Single Curve",
+        ring_setup: "Walang Ring",
+        unit_price: 195,
+        in_stock: true,
+        stock_note: "  ",
+        description: "Bagong tabas",
+        images: [],
+        is_archived: false,
+      },
+      deps
+    );
+
+    expect(created.ok).toBe(true);
+    if (created.ok) {
+      expect(created.product.slug).toMatch(
+        /^rough-garol-3-molye-walang-ring-[a-z0-9]+$/
+      );
+      expect(created.product.stock_note).toBeNull();
+    }
+
+    const toggled = await updateAdminProductService(
+      PRODUCT_UUID,
+      { in_stock: false },
+      deps
+    );
+    expect(toggled.ok).toBe(true);
+    if (toggled.ok) {
+      expect(toggled.product.in_stock).toBe(false);
+    }
+
+    const archived = await archiveAdminProductService(PRODUCT_UUID, deps);
+    expect(archived.ok).toBe(true);
+    if (archived.ok) {
+      expect(archived.product.is_archived).toBe(true);
+    }
+  });
+});
+
+describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager, StoreSettingsManager)", () => {
+  beforeEach(() => {
+    mockRouterRefresh.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("ProductManager filters products, toggles stock in 1 tap, and submits Add Product form with noValidate & step=0.01", async () => {
+    const products: Product[] = [
+      makeSampleProduct(),
+      makeSampleProduct({
+        id: PRODUCT_2_UUID,
+        slug: "ready-made-tari-sold-out",
+        title: 'Ready-Made Tari 2.5" Straight',
+        category: "ready_made_tari",
+        in_stock: false,
+        unit_price: 1350,
+      }),
+    ];
+
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        product: { ...products[0], in_stock: false },
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      React.createElement(ProductManager, {
+        initialProducts: products,
+        supabaseConfigured: true,
+      })
+    );
+
+    expect(screen.getByText('Rough Garol 3" Molye (Walang Ring)')).toBeTruthy();
+    expect(screen.getByText('Ready-Made Tari 2.5" Straight')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Sold Out$/i }));
+    expect(screen.queryByText('Rough Garol 3" Molye (Walang Ring)')).toBeNull();
+    expect(screen.getByText('Ready-Made Tari 2.5" Straight')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Lahat$/i }));
+    const toggleBtn = screen.getByRole("button", {
+      name: /May Stock.*Rough Garol 3" Molye/i,
+    });
+    fireEvent.click(toggleBtn);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/admin/products/${PRODUCT_UUID}`,
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ in_stock: false }),
+        })
+      );
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Magdagdag ng Produkto/i })
+    );
+    const dialog = screen.getByRole("dialog");
+    const form = dialog.querySelector("form");
+    expect(form?.hasAttribute("novalidate")).toBe(true);
+
+    const priceInput = within(dialog).getByLabelText(/Presyo Bawat Piraso/i);
+    expect(priceInput.getAttribute("step")).toBe("0.01");
+  });
+
+  it("CustomTariSettingsManager shows Tagalog error on deposit_percent=100 and saves valid settings", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        settings: makeSampleSettings({ deposit_percent: 40 }),
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      React.createElement(CustomTariSettingsManager, {
+        initialSettings: makeSampleSettings(),
+        initialOptions: [makeSampleOption()],
+        supabaseConfigured: true,
+      })
+    );
+
+    expect(screen.getAllByText(/₱600/).length).toBeGreaterThanOrEqual(2);
+
+    const percentInput = screen.getByLabelText(/Porsyento ng Downpayment/i);
+    fireEvent.change(percentInput, { target: { value: "100" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /I-save ang Custom Tari Settings/i })
+    );
+
+    expect(
+      screen.getByText(/sa pagitan ng 10% at 90%/i)
+    ).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(percentInput, { target: { value: "40" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /I-save ang Custom Tari Settings/i })
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/custom-tari",
+        expect.objectContaining({ method: "PATCH" })
+      );
+    });
+  });
+
+  it("StoreSettingsManager validates messenger_url and toggles Payment QR active state", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        qrCode: makeSampleQr({ is_active: false }),
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      React.createElement(StoreSettingsManager, {
+        initialSettings: makeSampleSettings(),
+        initialQrCodes: [makeSampleQr()],
+        supabaseConfigured: true,
+      })
+    );
+
+    const messengerInput = screen.getByLabelText(/Facebook Messenger Link/i);
+    fireEvent.change(messengerInput, {
+      target: { value: "http://insecure.example.com" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /I-save ang Settings ng Tindahan/i })
+    );
+
+    expect(screen.getByText(/https:\/\//i)).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const qrToggle = screen.getByRole("button", {
+      name: /Aktibo.*GCash/i,
+    });
+    fireEvent.click(qrToggle);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/admin/qr-codes/${QR_UUID}`,
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ is_active: false }),
+        })
+      );
+    });
+  });
+
+  it("ProductManager uploads photo via /api/admin/uploads/public-asset and sets primary image + submits decimal price", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/admin/uploads/public-asset") {
+        return {
+          ok: true,
+          json: async () => ({
+            path: "products/2026-12/new-garol.jpg",
+            publicUrl:
+              "https://example.supabase.co/storage/v1/object/public/public-assets/products/2026-12/new-garol.jpg",
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          product: makeSampleProduct({
+            id: PRODUCT_2_UUID,
+            title: "Bagong Garol 3.0",
+            unit_price: 245.5,
+            images: ["products/2026-12/new-garol.jpg"],
+          }),
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      React.createElement(ProductManager, {
+        initialProducts: [],
+        supabaseConfigured: true,
+      })
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Magdagdag ng Produkto/i })
+    );
+    const dialog = screen.getByRole("dialog");
+
+    fireEvent.change(within(dialog).getByLabelText(/Pangalan ng Produkto/i), {
+      target: { value: "Bagong Garol 3.0" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Presyo Bawat Piraso/i), {
+      target: { value: "245.50" },
+    });
+
+    const fileInput = dialog.querySelector(
+      "#product-photo-upload"
+    ) as HTMLInputElement;
+    const validFile = new File(["img"], "blade.jpg", { type: "image/jpeg" });
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/uploads/public-asset",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+    expect(within(dialog).getByText(/Pangunahing Larawan/i)).toBeTruthy();
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /^Idagdag ang Produkto$/i })
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/products",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+  });
+
+  it("CustomTariSettingsManager switches option tabs and adds a new option via POST /api/admin/custom-tari", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        option: makeSampleOption({
+          id: "20000000-0000-4000-8000-000000000099",
+          group_key: "steel",
+          label: "Damascus Steel",
+          price_delta: 450,
+          sort_order: 1,
+        }),
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      React.createElement(CustomTariSettingsManager, {
+        initialSettings: makeSampleSettings(),
+        initialOptions: [makeSampleOption()],
+        supabaseConfigured: true,
+      })
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: /Klase ng Bakal/i }));
+    fireEvent.change(screen.getByLabelText(/Pangalan ng Opsyon/i), {
+      target: { value: "Damascus Steel" },
+    });
+    fireEvent.change(screen.getByLabelText(/Dagdag na Presyo/i), {
+      target: { value: "450" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Idagdag ang Opsyon/i })
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/custom-tari",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+    expect(screen.getByText("Damascus Steel")).toBeTruthy();
+  });
+});

@@ -16,7 +16,10 @@ import {
   X,
 } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
-import { STORE_CATEGORY_CHANGE_EVENT } from "@/lib/data/catalog-utils";
+import {
+  getPublicAssetUrl,
+  STORE_CATEGORY_CHANGE_EVENT,
+} from "@/lib/data/catalog-utils";
 import { normalizePhPhone } from "@/lib/domain/phone";
 import type { PublicStoreSettings } from "@/types/store";
 
@@ -27,7 +30,19 @@ export interface StoreSidebarProps {
   onOpenTour: () => void;
 }
 
-function ShopCrest() {
+function ShopCrest({ logoPath }: { logoPath?: string | null }) {
+  const logoUrl = logoPath ? getPublicAssetUrl(logoPath) : "";
+  if (logoUrl) {
+    return (
+      <img
+        src={logoUrl}
+        alt=""
+        aria-hidden="true"
+        className="h-12 w-12 shrink-0 rounded-xl border-2 border-[var(--color-accent)] bg-white object-cover"
+      />
+    );
+  }
+
   return (
     <div
       className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
@@ -100,7 +115,7 @@ function SidebarContent({
           }}
           className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3.5 transition-colors hover:bg-[#E7E5E4]"
         >
-          <ShopCrest />
+          <ShopCrest logoPath={settings.logo_path} />
           <div className="min-w-0">
             <p className="font-[family-name:var(--font-heading)] text-lg font-bold leading-snug text-[var(--color-foreground)]">
               {settings.store_name}
