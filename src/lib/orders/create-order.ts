@@ -26,7 +26,8 @@ export type NewOrderItemInsert = Omit<OrderItem, "id" | "order_id" | "created_at
 export interface CreateOrderDeps {
   getStoreSettings: () => Promise<StoreSettings>;
   getProductsByIds: (productIds: string[]) => Promise<Product[]>;
-  getCustomTariOptionsByIds: (optionIds: string[]) => Promise<CustomTariOption[]>;
+  getActiveCustomTariOptions?: () => Promise<CustomTariOption[]>;
+  getCustomTariOptionsByIds?: (optionIds: string[]) => Promise<CustomTariOption[]>;
   insertOrderWithItems: (input: {
     order: NewOrderInsert;
     items: NewOrderItemInsert[];
@@ -91,16 +92,40 @@ function isUniqueCollisionError(error: unknown): boolean {
   return message.includes("duplicate key") && message.includes("order_code");
 }
 
-function hasUnsafeStoragePath(path: string | null | undefined): boolean {
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RECEIPT_STORAGE_PATH_REGEX = /^receipts\/\d{4}-\d{2}\/[a-zA-Z0-9._-]+$/;
+const REFERENCE_STORAGE_PATH_REGEX = /^references\/\d{4}-\d{2}\/[a-zA-Z0-9._-]+$/;
+const ALL_CUSTOM_TARI_GROUPS: CustomTariGroupKey[] = [
+  "curve",
+  "length",
+  "steel",
+  "ring",
+  "finish",
+];
+
+export function isValidUuid(value: string): boolean {
+  return UUID_REGEX.test(value.trim());
+}
+
+export function filterValidUuids(values: string[]): string[] {
+  return Array.from(
+    new Set(values.map((v) => v.trim()).filter((v) => isValidUuid(v)))
+  );
+}
+
+function isValidOrderStoragePath(
+  path: string | null | undefined,
+  pattern: RegExp
+): boolean {
   if (!path) {
-    return false;
+    return true;
   }
   const trimmed = path.trim();
-  return (
-    trimmed.includes("..") ||
-    trimmed.includes("\\") ||
-    trimmed.startsWith("/")
-  );
+  if (!trimmed) {
+    return true;
+  }
+  return !trimmed.includes("..") && pattern.test(trimmed);
 }
 
 export async function createOrderService(
@@ -153,7 +178,7 @@ export async function createOrderService(
     };
   }
 
-  if (hasUnsafeStoragePath(payload.receiptImagePath)) {
+  if (!isValidOrderStoragePath(payload.receiptImagePath, RECEIPT_STORAGE_PATH_REGEX)) {
     return {
       ok: false,
       status: 400,
@@ -164,7 +189,7 @@ export async function createOrderService(
   for (const item of payload.items) {
     if (
       item.itemType === "custom_tari" &&
-      hasUnsafeStoragePath(item.referenceImagePath)
+      !isValidOrderStoragePath(item.referenceImagePath, REFERENCE_STORAGE_PATH_REGEX)
     ) {
       return {
         ok: false,
@@ -229,9 +254,24 @@ export async function createOrderService(
   }
 
   let activeOptions: CustomTariOption[] = [];
-  if (customOptionIds.length > 0) {
+  let requiredGroupKeys: Set<CustomTariGroupKey> = new Set();
+
+  if (hasCustomItemsInPayload) {
     try {
-      activeOptions = await deps.getCustomTariOptionsByIds(customOptionIds);
+      if (deps.getActiveCustomTariOptions) {
+        activeOptions = (await deps.getActiveCustomTariOptions()).filter(
+          (opt) => opt.is_active
+        );
+        requiredGroupKeys = new Set(activeOptions.map((opt) => opt.group_key));
+      } else if (deps.getCustomTariOptionsByIds) {
+        activeOptions =
+          customOptionIds.length > 0
+            ? (await deps.getCustomTariOptionsByIds(customOptionIds)).filter(
+                (opt) => opt.is_active
+              )
+            : [];
+        requiredGroupKeys = new Set(ALL_CUSTOM_TARI_GROUPS);
+      }
     } catch (error) {
       console.error("Failed to load custom tari options:", error);
       return {
@@ -329,6 +369,20 @@ export async function createOrderService(
       const isForQuote = Boolean(
         settings.custom_tari_quote_only || item.isForQuote
       );
+
+      if (!isForQuote) {
+        for (const requiredGroup of requiredGroupKeys) {
+          if (!seenGroupKeys.has(requiredGroup)) {
+            return {
+              ok: false,
+              status: 400,
+              error:
+                "Paki-kumpleto ang lahat ng kailangan na opsyon ng custom tari bago mag-checkout.",
+            };
+          }
+        }
+      }
+
       const unitPrice = isForQuote
         ? null
         : calculateCustomTariUnitPrice(
@@ -336,18 +390,36 @@ export async function createOrderService(
             selectedOptions
           );
 
-      const specs: CustomTariSpecs = {
-        curve: item.specsSnapshot?.curve?.trim() || "Custom",
-        length: item.specsSnapshot?.length?.trim() || "Custom",
-        steel: item.specsSnapshot?.steel?.trim() || "Custom",
-        ring: item.specsSnapshot?.ring?.trim() || "Custom",
-        finish: item.specsSnapshot?.finish?.trim() || "Custom",
-      };
-
+      const specsByGroup = new Map<CustomTariGroupKey, string>();
       for (const opt of selectedOptions) {
-        const key: CustomTariGroupKey = opt.group_key;
-        specs[key] = opt.label;
+        specsByGroup.set(opt.group_key, opt.label);
       }
+
+      const specs: CustomTariSpecs = isForQuote
+        ? {
+            curve:
+              specsByGroup.get("curve") ??
+              (item.specsSnapshot?.curve?.trim() || "Custom"),
+            length:
+              specsByGroup.get("length") ??
+              (item.specsSnapshot?.length?.trim() || "Custom"),
+            steel:
+              specsByGroup.get("steel") ??
+              (item.specsSnapshot?.steel?.trim() || "Custom"),
+            ring:
+              specsByGroup.get("ring") ??
+              (item.specsSnapshot?.ring?.trim() || "Custom"),
+            finish:
+              specsByGroup.get("finish") ??
+              (item.specsSnapshot?.finish?.trim() || "Custom"),
+          }
+        : {
+            curve: specsByGroup.get("curve") ?? "Custom",
+            length: specsByGroup.get("length") ?? "Custom",
+            steel: specsByGroup.get("steel") ?? "Custom",
+            ring: specsByGroup.get("ring") ?? "Custom",
+            finish: specsByGroup.get("finish") ?? "Custom",
+          };
 
       const mergedNotes =
         item.notes?.trim() || item.specsSnapshot?.notes?.trim() || "";
@@ -585,10 +657,27 @@ function normalizeOrderItemRow(raw: Record<string, unknown>): OrderItem {
   };
 }
 
-export function createDefaultOrderDeps(): CreateOrderDeps {
+export function createDefaultOrderDeps(
+  supabaseClient?: ReturnType<typeof createAdminSupabaseClient>
+): CreateOrderDeps {
+  const getClient = () => supabaseClient ?? createAdminSupabaseClient();
+
+  const normalizeOptionRow = (row: unknown): CustomTariOption => {
+    const raw = row as Record<string, unknown>;
+    return {
+      id: String(raw.id),
+      group_key: raw.group_key as CustomTariOption["group_key"],
+      label: String(raw.label ?? ""),
+      price_delta: Number(raw.price_delta ?? 0),
+      is_active: Boolean(raw.is_active ?? true),
+      sort_order: Number(raw.sort_order ?? 0),
+      created_at: String(raw.created_at ?? ""),
+    };
+  };
+
   return {
     getStoreSettings: async () => {
-      const supabase = createAdminSupabaseClient();
+      const supabase = getClient();
       const { data, error } = await supabase
         .from("store_settings")
         .select("*")
@@ -645,11 +734,16 @@ export function createDefaultOrderDeps(): CreateOrderDeps {
       };
     },
     getProductsByIds: async (productIds) => {
-      const supabase = createAdminSupabaseClient();
+      const validIds = filterValidUuids(productIds);
+      if (validIds.length === 0) {
+        return [];
+      }
+
+      const supabase = getClient();
       const { data, error } = await supabase
         .from("products")
         .select("*")
-        .in("id", productIds);
+        .in("id", validIds);
 
       if (error) {
         throw new Error(error.message);
@@ -659,33 +753,40 @@ export function createDefaultOrderDeps(): CreateOrderDeps {
         normalizeProductRow(row as Record<string, unknown>)
       );
     },
-    getCustomTariOptionsByIds: async (optionIds) => {
-      const supabase = createAdminSupabaseClient();
+    getActiveCustomTariOptions: async () => {
+      const supabase = getClient();
       const { data, error } = await supabase
         .from("custom_tari_options")
         .select("*")
-        .in("id", optionIds)
         .eq("is_active", true);
 
       if (error) {
         throw new Error(error.message);
       }
 
-      return (data ?? []).map((row) => {
-        const raw = row as Record<string, unknown>;
-        return {
-          id: String(raw.id),
-          group_key: raw.group_key as CustomTariOption["group_key"],
-          label: String(raw.label ?? ""),
-          price_delta: Number(raw.price_delta ?? 0),
-          is_active: Boolean(raw.is_active ?? true),
-          sort_order: Number(raw.sort_order ?? 0),
-          created_at: String(raw.created_at ?? ""),
-        };
-      });
+      return (data ?? []).map(normalizeOptionRow);
+    },
+    getCustomTariOptionsByIds: async (optionIds) => {
+      const validIds = filterValidUuids(optionIds);
+      if (validIds.length === 0) {
+        return [];
+      }
+
+      const supabase = getClient();
+      const { data, error } = await supabase
+        .from("custom_tari_options")
+        .select("*")
+        .in("id", validIds)
+        .eq("is_active", true);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      return (data ?? []).map(normalizeOptionRow);
     },
     insertOrderWithItems: async ({ order, items }) => {
-      const supabase = createAdminSupabaseClient();
+      const supabase = getClient();
       const { data: orderData, error: orderError } = await supabase
         .from("orders")
         .insert(order)

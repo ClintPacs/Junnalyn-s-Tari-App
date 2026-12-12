@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createOrderService, type CreateOrderDeps } from "@/lib/orders/create-order";
+import {
+  createDefaultOrderDeps,
+  createOrderService,
+  filterValidUuids,
+  type CreateOrderDeps,
+} from "@/lib/orders/create-order";
 import {
   buildNewOrderEmailContent,
   sendNewOrderEmail,
@@ -87,12 +92,30 @@ const CUSTOM_OPTIONS: CustomTariOption[] = [
     created_at: "2026-12-13T00:00:00Z",
   },
   {
+    id: "20000000-0000-4000-8000-000000000014",
+    group_key: "length",
+    label: '3.0"',
+    price_delta: 0,
+    is_active: true,
+    sort_order: 2,
+    created_at: "2026-12-13T00:00:00Z",
+  },
+  {
     id: "20000000-0000-4000-8000-000000000023",
     group_key: "steel",
     label: "Japanese Steel",
     price_delta: 350,
     is_active: true,
-    sort_order: 2,
+    sort_order: 3,
+    created_at: "2026-12-13T00:00:00Z",
+  },
+  {
+    id: "20000000-0000-4000-8000-000000000032",
+    group_key: "ring",
+    label: "May Ring — Standard Size",
+    price_delta: 0,
+    is_active: true,
+    sort_order: 4,
     created_at: "2026-12-13T00:00:00Z",
   },
   {
@@ -101,7 +124,7 @@ const CUSTOM_OPTIONS: CustomTariOption[] = [
     label: "Finish / Handa na sa Laban",
     price_delta: 250,
     is_active: true,
-    sort_order: 3,
+    sort_order: 5,
     created_at: "2026-12-13T00:00:00Z",
   },
 ];
@@ -111,6 +134,8 @@ function createMockDeps(overrides: Partial<CreateOrderDeps> = {}): CreateOrderDe
   return {
     getStoreSettings: async () => BASE_SETTINGS,
     getProductsByIds: async (ids) => products.filter((p) => ids.includes(p.id)),
+    getActiveCustomTariOptions: async () =>
+      CUSTOM_OPTIONS.filter((opt) => opt.is_active),
     getCustomTariOptionsByIds: async (ids) =>
       CUSTOM_OPTIONS.filter((opt) => opt.is_active && ids.includes(opt.id)),
     insertOrderWithItems: async ({ order, items }) => {
@@ -295,7 +320,7 @@ describe("createOrderService", () => {
         {
           itemType: "custom_tari",
           quantity: 1,
-          optionIds: [CUSTOM_OPTIONS[0].id],
+          optionIds: CUSTOM_OPTIONS.map((o) => o.id),
           isForQuote: false,
         },
       ],
@@ -332,7 +357,7 @@ describe("createOrderService", () => {
         {
           itemType: "custom_tari",
           quantity: 1,
-          optionIds: [CUSTOM_OPTIONS[0].id],
+          optionIds: CUSTOM_OPTIONS.map((o) => o.id),
           isForQuote: false,
         },
       ],
@@ -568,13 +593,23 @@ describe("createOrderService", () => {
           {
             itemType: "custom_tari",
             quantity: 1,
-            optionIds: [CUSTOM_OPTIONS[0].id, secondCurveOption.id],
+            optionIds: [
+              ...CUSTOM_OPTIONS.map((o) => o.id),
+              secondCurveOption.id,
+            ],
             isForQuote: false,
           },
         ],
       },
       createMockDeps({
-        getCustomTariOptionsByIds: async () => [CUSTOM_OPTIONS[0], secondCurveOption],
+        getActiveCustomTariOptions: async () => [
+          ...CUSTOM_OPTIONS,
+          secondCurveOption,
+        ],
+        getCustomTariOptionsByIds: async () => [
+          ...CUSTOM_OPTIONS,
+          secondCurveOption,
+        ],
       })
     );
     expect(duplicateGroupRes.ok).toBe(false);
@@ -706,5 +741,232 @@ describe("createOrderService", () => {
     expect(invalidPayloadRes.status).toBe(400);
     const body = (await invalidPayloadRes.json()) as { error?: string };
     expect(body.error).toMatch(/PH mobile number/i);
+  });
+
+  it("rejects fixed-price custom_tari missing active option groups and ignores tampered client specsSnapshot labels when !isForQuote", async () => {
+    const emptyOptionsRes = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09171234567",
+        fulfillmentMethod: "cop",
+        requestedPaymentChoice: "cash",
+        items: [
+          {
+            itemType: "custom_tari",
+            quantity: 1,
+            optionIds: [],
+            specsSnapshot: {
+              curve: "Full Moon / Bihis",
+              length: '3.25"',
+              steel: "Japanese Steel (Imported)",
+              ring: "May Ring — Custom Socket",
+              finish: "Mirror Polish + Pro Edge",
+            },
+            isForQuote: false,
+          },
+        ],
+      },
+      createMockDeps()
+    );
+    expect(emptyOptionsRes.ok).toBe(false);
+    if (!emptyOptionsRes.ok) {
+      expect(emptyOptionsRes.status).toBe(400);
+      expect(emptyOptionsRes.error).toMatch(/kumpleto|opsyon/i);
+    }
+
+    const partialOptionsRes = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09171234567",
+        fulfillmentMethod: "cop",
+        requestedPaymentChoice: "cash",
+        items: [
+          {
+            itemType: "custom_tari",
+            quantity: 1,
+            optionIds: [CUSTOM_OPTIONS[0].id], // omits length, steel, ring, finish
+            specsSnapshot: {
+              curve: "Fake Curve",
+              length: '3.25"',
+              steel: "Japanese Steel (Imported)",
+              ring: "Custom Socket",
+              finish: "Mirror Polish",
+            },
+            isForQuote: false,
+          },
+        ],
+      },
+      createMockDeps()
+    );
+    expect(partialOptionsRes.ok).toBe(false);
+    if (!partialOptionsRes.ok) {
+      expect(partialOptionsRes.status).toBe(400);
+    }
+
+    const tamperedLabelsRes = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09171234567",
+        fulfillmentMethod: "cop",
+        requestedPaymentChoice: "cash",
+        items: [
+          {
+            itemType: "custom_tari",
+            quantity: 1,
+            optionIds: CUSTOM_OPTIONS.map((o) => o.id),
+            specsSnapshot: {
+              curve: "TAMPERED CURVE",
+              length: "TAMPERED LENGTH",
+              steel: "TAMPERED STEEL",
+              ring: "TAMPERED RING",
+              finish: "TAMPERED FINISH",
+              notes: "Pakihasa nang maayos",
+            },
+            isForQuote: false,
+          },
+        ],
+      },
+      createMockDeps()
+    );
+    expect(tamperedLabelsRes.ok).toBe(true);
+    if (tamperedLabelsRes.ok) {
+      expect(tamperedLabelsRes.items[0].custom_specs_json).toEqual({
+        curve: "Double Slasher",
+        length: '3.0"',
+        steel: "Japanese Steel",
+        ring: "May Ring — Standard Size",
+        finish: "Finish / Handa na sa Laban",
+        notes: "Pakihasa nang maayos",
+      });
+      expect(tamperedLabelsRes.items[0].title_snapshot).toBe(
+        'Custom Tari (Double Slasher • 3.0" • Japanese Steel)'
+      );
+    }
+  });
+
+  it("filters non-UUID IDs safely in createDefaultOrderDeps without querying Postgres with invalid UUID syntax", async () => {
+    expect(
+      filterValidUuids([
+        "not-a-uuid",
+        GAROL_PRODUCT.id,
+        "1234",
+        ` ${SOLD_OUT_PRODUCT.id} `,
+      ])
+    ).toEqual([GAROL_PRODUCT.id, SOLD_OUT_PRODUCT.id]);
+
+    const queriedTables: string[] = [];
+    const inCalls: Array<{ table: string; ids: string[] }> = [];
+
+    const fakeSupabase = {
+      from: (table: string) => {
+        queriedTables.push(table);
+        const builder = {
+          select: () => builder,
+          eq: () => builder,
+          in: (_col: string, ids: string[]) => {
+            inCalls.push({ table, ids });
+            return {
+              eq: async () => ({ data: [], error: null }),
+              then: (resolve: (val: { data: unknown[]; error: null }) => unknown) =>
+                resolve({ data: [], error: null }),
+            };
+          },
+          maybeSingle: async () => ({
+            data: BASE_SETTINGS,
+            error: null,
+          }),
+        };
+        return builder;
+      },
+    };
+
+    const deps = createDefaultOrderDeps(
+      fakeSupabase as unknown as Parameters<typeof createDefaultOrderDeps>[0]
+    );
+
+    const result = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09171234567",
+        fulfillmentMethod: "cop",
+        requestedPaymentChoice: "cash",
+        items: [
+          {
+            itemType: "catalog",
+            productId: "not-a-valid-uuid",
+            quantity: 1,
+          },
+        ],
+      },
+      deps
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(400);
+    }
+    expect(inCalls).toEqual([]);
+
+    const badOptions = await deps.getCustomTariOptionsByIds?.(["not-a-uuid"]);
+    expect(badOptions).toEqual([]);
+    expect(inCalls).toEqual([]);
+  });
+
+  it("rejects malformed, external URL, encoded traversal, or prefix-mismatched storage paths with 400", async () => {
+    for (const badReceiptPath of [
+      "fake",
+      "https://evil.example.com/receipt.jpg",
+      "receipts/2026-12/%2e%2e/secret.jpg",
+      "receipts/2026-12/..",
+      "references/2026-12/11111111-2222-4333-8444-555555555555.jpg",
+    ]) {
+      const res = await createOrderService(
+        {
+          buyerName: "Mang Ramon Cruz",
+          buyerPhone: "09171234567",
+          fulfillmentMethod: "cop",
+          requestedPaymentChoice: "qr_full",
+          receiptImagePath: badReceiptPath,
+          items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
+        },
+        createMockDeps()
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.status).toBe(400);
+        expect(res.error).toMatch(/receipt/i);
+      }
+    }
+
+    for (const badReferencePath of [
+      "fake.jpg",
+      "https://evil.example.com/ref.jpg",
+      "references/2026-12/..",
+      "receipts/2026-12/11111111-2222-4333-8444-555555555555.jpg",
+    ]) {
+      const res = await createOrderService(
+        {
+          buyerName: "Mang Ramon Cruz",
+          buyerPhone: "09171234567",
+          fulfillmentMethod: "cop",
+          requestedPaymentChoice: "cash",
+          items: [
+            {
+              itemType: "custom_tari",
+              quantity: 1,
+              optionIds: [],
+              referenceImagePath: badReferencePath,
+              isForQuote: true,
+            },
+          ],
+        },
+        createMockDeps()
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.status).toBe(400);
+        expect(res.error).toMatch(/sample photo/i);
+      }
+    }
   });
 });
