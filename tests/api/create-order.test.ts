@@ -1,0 +1,710 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createOrderService, type CreateOrderDeps } from "@/lib/orders/create-order";
+import {
+  buildNewOrderEmailContent,
+  sendNewOrderEmail,
+} from "@/lib/email/resend";
+import { POST as ordersPost } from "@/app/api/orders/route";
+import type {
+  CustomTariOption,
+  Order,
+  OrderItem,
+  Product,
+  StoreSettings,
+} from "@/types/store";
+import type { CreateOrderPayload } from "@/lib/domain/validation";
+
+const BASE_SETTINGS: StoreSettings = {
+  id: 1,
+  store_name: "Pandayan ng Tari at Garol",
+  tagline: "Matibay na Garol at Custom Tari",
+  logo_path: null,
+  banner_path: null,
+  messenger_url: "https://m.me/pandayanngtari",
+  sms_number: "09171234567",
+  pickup_address: "San Pablo City, Laguna",
+  pickup_hours: "8:00 AM - 6:00 PM",
+  pickup_instructions: "Mag-message muna bago pumunta.",
+  lbc_checkout_note: "Hindi pa kasama ang shipping/LBC fee sa total.",
+  compliance_notice: "Paalala sa legalidad.",
+  custom_tari_enabled: true,
+  custom_tari_base_price: 1200,
+  custom_tari_lead_time: "3-5 araw",
+  custom_tari_quote_only: false,
+  deposit_option_enabled: true,
+  deposit_required_for_custom: false,
+  deposit_percent: 50,
+  owner_alert_email: "owner@example.com",
+  updated_at: "2026-12-13T00:00:00Z",
+};
+
+const GAROL_PRODUCT: Product = {
+  id: "10000000-0000-4000-8000-000000000101",
+  slug: "semi-finish-garol",
+  title: 'Semi-Finish Garol 2.75" Spring Steel',
+  category: "pre_cut_garol",
+  finish_stage: "Semi-Finish",
+  steel_type: "Spring Steel",
+  length: '2.75"',
+  curve_style: "Double Slasher",
+  ring_setup: "May Ring",
+  unit_price: 500,
+  in_stock: true,
+  stock_note: null,
+  description: "Matibay na garol",
+  images: [],
+  is_archived: false,
+  created_at: "2026-12-13T00:00:00Z",
+};
+
+const SOLD_OUT_PRODUCT: Product = {
+  id: "10000000-0000-4000-8000-000000000104",
+  slug: "sold-out-tari",
+  title: 'Ready-Made Tari 2.5" Straight Blade (Molye)',
+  category: "ready_made_tari",
+  finish_stage: "Finish",
+  steel_type: "Molye",
+  length: '2.5"',
+  curve_style: "Straight",
+  ring_setup: "May Ring",
+  unit_price: 1350,
+  in_stock: false,
+  stock_note: "Sold Out muna",
+  description: "Sold out",
+  images: [],
+  is_archived: false,
+  created_at: "2026-12-13T00:00:00Z",
+};
+
+const CUSTOM_OPTIONS: CustomTariOption[] = [
+  {
+    id: "20000000-0000-4000-8000-000000000003",
+    group_key: "curve",
+    label: "Double Slasher",
+    price_delta: 200,
+    is_active: true,
+    sort_order: 1,
+    created_at: "2026-12-13T00:00:00Z",
+  },
+  {
+    id: "20000000-0000-4000-8000-000000000023",
+    group_key: "steel",
+    label: "Japanese Steel",
+    price_delta: 350,
+    is_active: true,
+    sort_order: 2,
+    created_at: "2026-12-13T00:00:00Z",
+  },
+  {
+    id: "20000000-0000-4000-8000-000000000042",
+    group_key: "finish",
+    label: "Finish / Handa na sa Laban",
+    price_delta: 250,
+    is_active: true,
+    sort_order: 3,
+    created_at: "2026-12-13T00:00:00Z",
+  },
+];
+
+function createMockDeps(overrides: Partial<CreateOrderDeps> = {}): CreateOrderDeps {
+  const products = [GAROL_PRODUCT, SOLD_OUT_PRODUCT];
+  return {
+    getStoreSettings: async () => BASE_SETTINGS,
+    getProductsByIds: async (ids) => products.filter((p) => ids.includes(p.id)),
+    getCustomTariOptionsByIds: async (ids) =>
+      CUSTOM_OPTIONS.filter((opt) => opt.is_active && ids.includes(opt.id)),
+    insertOrderWithItems: async ({ order, items }) => {
+      const savedOrder: Order = {
+        id: "ord-0001",
+        created_at: "2026-12-13T01:00:00Z",
+        updated_at: "2026-12-13T01:00:00Z",
+        ...order,
+      };
+      const savedItems: OrderItem[] = items.map((item, idx) => ({
+        id: `item-${idx + 1}`,
+        order_id: savedOrder.id,
+        created_at: "2026-12-13T01:00:00Z",
+        ...item,
+      }));
+      return { order: savedOrder, items: savedItems };
+    },
+    sendEmail: async () => ({ sent: true }),
+    ...overrides,
+  };
+}
+
+describe("createOrderService", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    vi.restoreAllMocks();
+  });
+
+  it("recomputes authoritative catalog prices from DB rows (ignoring tampered client fields) and normalizes PH phone", async () => {
+    const tamperedPayload = {
+      buyerName: "Mang Ramon Cruz",
+      buyerPhone: "+63 917-123-4567",
+      buyerMessenger: "Ramon Cruz",
+      fulfillmentMethod: "cod",
+      deliveryAddress: "Brgy. San Isidro, Lipa City, Batangas",
+      requestedPaymentChoice: "cash",
+      items: [
+        {
+          itemType: "catalog",
+          productId: GAROL_PRODUCT.id,
+          quantity: 3,
+          unitPrice: 1, // tampered client field must be ignored
+        },
+      ],
+    } as unknown as CreateOrderPayload;
+
+    const result = await createOrderService(tamperedPayload, createMockDeps());
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.status).toBe(201);
+      expect(result.order.buyer_phone).toBe("09171234567");
+      expect(result.order.buyer_phone_last4).toBe("4567");
+      expect(result.order.items_subtotal).toBe(1500);
+      expect(result.order.final_total).toBe(1500);
+      expect(result.order.balance_due).toBe(1500);
+      expect(result.order.payment_mode).toBe("cod_full");
+      expect(result.order.payment_status).toBe("unpaid");
+      expect(result.items[0].unit_price_snapshot).toBe(500);
+      expect(result.order.order_code).toMatch(/^GG-\d{4}-[A-Z0-9]{4}$/);
+    }
+  });
+
+  it("rejects in_stock: false catalog items with 409 and a Tagalog message containing the product title", async () => {
+    const payload: CreateOrderPayload = {
+      buyerName: "Mang Ramon Cruz",
+      buyerPhone: "09171234567",
+      fulfillmentMethod: "cop",
+      requestedPaymentChoice: "cash",
+      items: [{ itemType: "catalog", productId: SOLD_OUT_PRODUCT.id, quantity: 1 }],
+    };
+
+    const result = await createOrderService(payload, createMockDeps());
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(409);
+      expect(result.error).toContain(SOLD_OUT_PRODUCT.title);
+      expect(result.error).toMatch(/sold out/i);
+    }
+  });
+
+  it("forces for_quote_pending with null totals and unpaid status on mixed cart with a For Quote custom tari even if client requested qr_full", async () => {
+    const payload: CreateOrderPayload = {
+      buyerName: "Mang Ramon Cruz",
+      buyerPhone: "09171234567",
+      fulfillmentMethod: "cod",
+      deliveryAddress: "San Pablo City, Laguna",
+      requestedPaymentChoice: "qr_full",
+      items: [
+        { itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 },
+        {
+          itemType: "custom_tari",
+          quantity: 1,
+          optionIds: [CUSTOM_OPTIONS[0].id],
+          specsSnapshot: {
+            curve: "Double Slasher",
+            length: '3.0"',
+            steel: "Molye",
+            ring: "May Ring",
+            finish: "Finish",
+            notes: "Extra curve request",
+          },
+          isForQuote: true,
+        },
+      ],
+    };
+
+    const result = await createOrderService(payload, createMockDeps());
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.status).toBe(201);
+      expect(result.order.payment_mode).toBe("for_quote_pending");
+      expect(result.order.payment_status).toBe("unpaid");
+      expect(result.order.items_subtotal).toBeNull();
+      expect(result.order.deposit_required).toBeNull();
+      expect(result.order.final_total).toBeNull();
+      expect(result.order.balance_due).toBeNull();
+      expect(result.items[1].is_for_quote).toBe(true);
+      expect(result.items[1].unit_price_snapshot).toBeNull();
+    }
+  });
+
+  it("persists deposit_required: 1000, balance_due: 2000, and pending_qr_verification on mixed fixed cart (₱1,000 garol + ₱2,000 custom tari, 50% deposit)", async () => {
+    // Custom tari: base 1200 + 200 + 350 + 250 = 2000
+    const payload: CreateOrderPayload = {
+      buyerName: "Mang Ramon Cruz",
+      buyerPhone: "09171234567",
+      fulfillmentMethod: "cod",
+      deliveryAddress: "Brgy. San Jose, Batangas",
+      requestedPaymentChoice: "qr_deposit",
+      qrCodeLabel: "GCash",
+      receiptImagePath: "receipts/2026-12/test-receipt.jpg",
+      items: [
+        { itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 2 },
+        {
+          itemType: "custom_tari",
+          quantity: 1,
+          optionIds: CUSTOM_OPTIONS.map((o) => o.id),
+          specsSnapshot: {
+            curve: "Double Slasher",
+            length: '3.0"',
+            steel: "Japanese Steel",
+            ring: "May Ring",
+            finish: "Finish / Handa na sa Laban",
+          },
+          isForQuote: false,
+        },
+      ],
+    };
+
+    const result = await createOrderService(payload, createMockDeps());
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.status).toBe(201);
+      expect(result.order.payment_mode).toBe("qr_deposit_plus_cod");
+      expect(result.order.payment_status).toBe("pending_qr_verification");
+      expect(result.order.items_subtotal).toBe(3000);
+      expect(result.order.deposit_required).toBe(1000);
+      expect(result.order.balance_due).toBe(2000);
+      expect(result.order.final_total).toBe(3000);
+      expect(result.order.amount_paid).toBe(0);
+    }
+  });
+
+  it("rejects cash payment in Tagalog when deposit_required_for_custom = true and cart has fixed custom tari", async () => {
+    const payload: CreateOrderPayload = {
+      buyerName: "Mang Ramon Cruz",
+      buyerPhone: "09171234567",
+      fulfillmentMethod: "cod",
+      deliveryAddress: "Brgy. San Jose, Batangas",
+      requestedPaymentChoice: "cash",
+      items: [
+        {
+          itemType: "custom_tari",
+          quantity: 1,
+          optionIds: [CUSTOM_OPTIONS[0].id],
+          isForQuote: false,
+        },
+      ],
+    };
+
+    const result = await createOrderService(
+      payload,
+      createMockDeps({
+        getStoreSettings: async () => ({
+          ...BASE_SETTINGS,
+          deposit_required_for_custom: true,
+        }),
+      })
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.status).toBe(400);
+      expect(result.error).toMatch(/downpayment/i);
+    }
+  });
+
+  it("requires receiptImagePath OR paymentReference for qr_full and qr_deposit, rejecting blank QR submissions with 400 in Tagalog", async () => {
+    const baseQrDeposit: CreateOrderPayload = {
+      buyerName: "Mang Ramon Cruz",
+      buyerPhone: "09171234567",
+      fulfillmentMethod: "cod",
+      deliveryAddress: "Brgy. San Jose, Batangas",
+      requestedPaymentChoice: "qr_deposit",
+      qrCodeLabel: "GCash",
+      receiptImagePath: "   ",
+      paymentReference: "",
+      items: [
+        {
+          itemType: "custom_tari",
+          quantity: 1,
+          optionIds: [CUSTOM_OPTIONS[0].id],
+          isForQuote: false,
+        },
+      ],
+    };
+
+    const blankDeposit = await createOrderService(baseQrDeposit, createMockDeps());
+    expect(blankDeposit.ok).toBe(false);
+    if (!blankDeposit.ok) {
+      expect(blankDeposit.status).toBe(400);
+      expect(blankDeposit.error).toMatch(/receipt|reference/i);
+    }
+
+    const blankFull = await createOrderService(
+      {
+        ...baseQrDeposit,
+        requestedPaymentChoice: "qr_full",
+        items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
+      },
+      createMockDeps()
+    );
+    expect(blankFull.ok).toBe(false);
+    if (!blankFull.ok) {
+      expect(blankFull.status).toBe(400);
+      expect(blankFull.error).toMatch(/receipt|reference/i);
+    }
+
+    const refOnly = await createOrderService(
+      {
+        ...baseQrDeposit,
+        receiptImagePath: null,
+        paymentReference: "GCASH-REF-9911",
+      },
+      createMockDeps()
+    );
+    expect(refOnly.ok).toBe(true);
+    if (refOnly.ok) {
+      expect(refOnly.status).toBe(201);
+      expect(refOnly.order.payment_status).toBe("pending_qr_verification");
+    }
+
+    const receiptOnly = await createOrderService(
+      {
+        ...baseQrDeposit,
+        requestedPaymentChoice: "qr_full",
+        receiptImagePath: "receipts/2026-12/qr.png",
+        paymentReference: null,
+        items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
+      },
+      createMockDeps()
+    );
+    expect(receiptOnly.ok).toBe(true);
+    if (receiptOnly.ok) {
+      expect(receiptOnly.status).toBe(201);
+      expect(receiptOnly.order.payment_status).toBe("pending_qr_verification");
+    }
+  });
+
+  it("still returns 201 and emailSent: false when deps.sendEmail rejects with an error", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const payload: CreateOrderPayload = {
+      buyerName: "Mang Ramon Cruz",
+      buyerPhone: "09171234567",
+      fulfillmentMethod: "cop",
+      requestedPaymentChoice: "cash",
+      items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
+    };
+
+    const result = await createOrderService(
+      payload,
+      createMockDeps({
+        sendEmail: async () => {
+          throw new Error("Resend down");
+        },
+      })
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.status).toBe(201);
+      expect(result.emailSent).toBe(false);
+      expect(result.order.order_code).toMatch(/^GG-\d{4}-[A-Z0-9]{4}$/);
+    }
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it("retries order_code generation on unique collision up to 3 times", async () => {
+    let attempts = 0;
+    const payload: CreateOrderPayload = {
+      buyerName: "Mang Ramon Cruz",
+      buyerPhone: "09171234567",
+      fulfillmentMethod: "cop",
+      requestedPaymentChoice: "cash",
+      items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
+    };
+
+    const result = await createOrderService(
+      payload,
+      createMockDeps({
+        insertOrderWithItems: async ({ order, items }) => {
+          attempts++;
+          if (attempts < 3) {
+            const err = new Error("duplicate key value violates unique constraint") as Error & {
+              code?: string;
+            };
+            err.code = "23505";
+            throw err;
+          }
+          return {
+            order: {
+              id: "ord-retry",
+              created_at: "2026-12-13T01:00:00Z",
+              updated_at: "2026-12-13T01:00:00Z",
+              ...order,
+            },
+            items: items.map((item, idx) => ({
+              id: `item-${idx}`,
+              order_id: "ord-retry",
+              created_at: "2026-12-13T01:00:00Z",
+              ...item,
+            })),
+          };
+        },
+      })
+    );
+
+    expect(attempts).toBe(3);
+    expect(result.ok).toBe(true);
+  });
+
+  it("sendNewOrderEmail returns { sent: false } without throwing when RESEND_API_KEY is missing", async () => {
+    delete process.env.RESEND_API_KEY;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const order: Order = {
+      id: "ord-1",
+      order_code: "GG-2612-AB34",
+      buyer_name: '<script>alert("xss")</script>',
+      buyer_phone: "09171234567",
+      buyer_phone_last4: "4567",
+      buyer_messenger: null,
+      fulfillment_method: "cop",
+      delivery_address: null,
+      pickup_note: "Mamaya 3pm",
+      shipping_payer: "buyer_direct",
+      delivery_fee: null,
+      tracking_number: null,
+      payment_mode: "cop_full",
+      payment_status: "unpaid",
+      qr_code_label: null,
+      receipt_image_path: null,
+      payment_reference: null,
+      items_subtotal: 500,
+      deposit_required: null,
+      amount_paid: 0,
+      final_total: 500,
+      balance_due: 500,
+      status: "new",
+      seller_note: null,
+      created_at: "2026-12-13T01:00:00Z",
+      updated_at: "2026-12-13T01:00:00Z",
+    };
+
+    const items: OrderItem[] = [
+      {
+        id: "item-1",
+        order_id: "ord-1",
+        item_type: "catalog",
+        product_id: GAROL_PRODUCT.id,
+        title_snapshot: GAROL_PRODUCT.title,
+        unit_price_snapshot: 500,
+        quantity: 1,
+        custom_specs_json: null,
+        reference_image_path: null,
+        is_for_quote: false,
+        created_at: "2026-12-13T01:00:00Z",
+      },
+    ];
+
+    const res = await sendNewOrderEmail(order, items, BASE_SETTINGS);
+    expect(res.sent).toBe(false);
+    expect(res.error).toBeTruthy();
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it("rejects missing or archived catalog products with 400 and duplicate custom option group_key with 400", async () => {
+    const missingRes = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09171234567",
+        fulfillmentMethod: "cop",
+        requestedPaymentChoice: "cash",
+        items: [{ itemType: "catalog", productId: "non-existent-id", quantity: 1 }],
+      },
+      createMockDeps()
+    );
+    expect(missingRes.ok).toBe(false);
+    if (!missingRes.ok) {
+      expect(missingRes.status).toBe(400);
+    }
+
+    const archivedProduct: Product = { ...GAROL_PRODUCT, is_archived: true };
+    const archivedRes = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09171234567",
+        fulfillmentMethod: "cop",
+        requestedPaymentChoice: "cash",
+        items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
+      },
+      createMockDeps({
+        getProductsByIds: async () => [archivedProduct],
+      })
+    );
+    expect(archivedRes.ok).toBe(false);
+    if (!archivedRes.ok) {
+      expect(archivedRes.status).toBe(400);
+    }
+
+    const secondCurveOption: CustomTariOption = {
+      ...CUSTOM_OPTIONS[0],
+      id: "20000000-0000-4000-8000-000000000099",
+      label: "Negative Promo Curve",
+      price_delta: -500,
+    };
+    const duplicateGroupRes = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09171234567",
+        fulfillmentMethod: "cop",
+        requestedPaymentChoice: "cash",
+        items: [
+          {
+            itemType: "custom_tari",
+            quantity: 1,
+            optionIds: [CUSTOM_OPTIONS[0].id, secondCurveOption.id],
+            isForQuote: false,
+          },
+        ],
+      },
+      createMockDeps({
+        getCustomTariOptionsByIds: async () => [CUSTOM_OPTIONS[0], secondCurveOption],
+      })
+    );
+    expect(duplicateGroupRes.ok).toBe(false);
+    if (!duplicateGroupRes.ok) {
+      expect(duplicateGroupRes.status).toBe(400);
+    }
+  });
+
+  it("forces for_quote_pending when store_settings.custom_tari_quote_only is true", async () => {
+    const result = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09171234567",
+        fulfillmentMethod: "cop",
+        requestedPaymentChoice: "qr_full",
+        items: [
+          {
+            itemType: "custom_tari",
+            quantity: 1,
+            optionIds: [CUSTOM_OPTIONS[0].id],
+            isForQuote: false,
+          },
+        ],
+      },
+      createMockDeps({
+        getStoreSettings: async () => ({
+          ...BASE_SETTINGS,
+          custom_tari_quote_only: true,
+        }),
+      })
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.order.payment_mode).toBe("for_quote_pending");
+      expect(result.order.payment_status).toBe("unpaid");
+      expect(result.order.items_subtotal).toBeNull();
+      expect(result.items[0].is_for_quote).toBe(true);
+    }
+  });
+
+  it("escapes HTML entities in buyer inputs inside email HTML and includes admin order link", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://shop.example.com/";
+    const order: Order = {
+      id: "ord-xss-1",
+      order_code: "GG-2612-XY89",
+      buyer_name: '<script>alert("xss")</script>',
+      buyer_phone: "09171234567",
+      buyer_phone_last4: "4567",
+      buyer_messenger: 'Juan & "Co"',
+      fulfillment_method: "cod",
+      delivery_address: "<img src=x onerror=alert(1)> Lipa",
+      pickup_note: null,
+      shipping_payer: "buyer_direct",
+      delivery_fee: null,
+      tracking_number: null,
+      payment_mode: "qr_full",
+      payment_status: "pending_qr_verification",
+      qr_code_label: "GCash <Main>",
+      receipt_image_path: "receipts/2026-12/abc.jpg",
+      payment_reference: "REF-<123>",
+      items_subtotal: 1200,
+      deposit_required: null,
+      amount_paid: 0,
+      final_total: 1200,
+      balance_due: 1200,
+      status: "new",
+      seller_note: null,
+      created_at: "2026-12-13T01:00:00Z",
+      updated_at: "2026-12-13T01:00:00Z",
+    };
+
+    const items: OrderItem[] = [
+      {
+        id: "item-1",
+        order_id: order.id,
+        item_type: "custom_tari",
+        product_id: null,
+        title_snapshot: "Custom Tari <Special>",
+        unit_price_snapshot: 1200,
+        quantity: 1,
+        custom_specs_json: {
+          curve: "Double Slasher",
+          length: '3.0"',
+          steel: "Molye",
+          ring: "May Ring",
+          finish: "Finish",
+          notes: '<svg onload="alert(1)">',
+        },
+        reference_image_path: "references/2026-12/ref.jpg",
+        is_for_quote: false,
+        created_at: "2026-12-13T01:00:00Z",
+      },
+    ];
+
+    const email = buildNewOrderEmailContent(order, items, BASE_SETTINGS);
+    expect(email.adminOrderUrl).toBe("https://shop.example.com/admin/orders/ord-xss-1");
+    expect(email.html).toContain("https://shop.example.com/admin/orders/ord-xss-1");
+    expect(email.html).not.toContain("<script>");
+    expect(email.html).not.toContain("<img src=x");
+    expect(email.html).not.toContain("<svg onload");
+    expect(email.html).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
+    expect(email.subject).toContain("GG-2612-XY89");
+  });
+
+  it("POST /api/orders returns 400 on malformed JSON or invalid payload", async () => {
+    const badJsonRes = await ordersPost(
+      new Request("http://localhost:3000/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{bad-json",
+      })
+    );
+    expect(badJsonRes.status).toBe(400);
+
+    const invalidPayloadRes = await ordersPost(
+      new Request("http://localhost:3000/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyerName: "Mang Ramon",
+          buyerPhone: "12345",
+          fulfillmentMethod: "cop",
+          requestedPaymentChoice: "cash",
+          items: [{ itemType: "catalog", productId: "p1", quantity: 1 }],
+        }),
+      })
+    );
+    expect(invalidPayloadRes.status).toBe(400);
+    const body = (await invalidPayloadRes.json()) as { error?: string };
+    expect(body.error).toMatch(/PH mobile number/i);
+  });
+});
