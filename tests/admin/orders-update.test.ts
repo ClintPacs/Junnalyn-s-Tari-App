@@ -438,6 +438,100 @@ describe("updateAdminOrderService (Review Focus #5: quotes, LBC fees, QR verific
       expect(badMarkPaid.status).toBe(400);
     }
   });
+
+  it("sets amount_paid = deposit_required on verify_deposit even after prior mark_paid or higher payment", async () => {
+    const { deps } = createInMemoryUpdateDeps({
+      order: makeBaseOrder({
+        items_subtotal: 2000,
+        deposit_required: 1000,
+        amount_paid: 2000,
+        final_total: 2000,
+        balance_due: 0,
+        payment_status: "paid",
+      }),
+      items: [makeCatalogItem(), makeCustomItem()],
+    });
+
+    const result = await updateAdminOrderService(
+      ORDER_UUID,
+      {
+        depositRequired: 750,
+        paymentAction: "verify_deposit",
+      },
+      deps
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error("Expected ok result");
+    }
+
+    expect(result.order.payment_status).toBe("deposit_verified");
+    expect(result.order.deposit_required).toBe(750);
+    expect(result.order.amount_paid).toBe(750);
+    expect(result.order.balance_due).toBe(1250);
+  });
+
+  it("downgrades payment_status from paid to deposit_verified (or unpaid) when adding seller_paid_lbc fee creates balance_due > 0", async () => {
+    const { deps } = createInMemoryUpdateDeps({
+      order: makeBaseOrder({
+        items_subtotal: 2000,
+        deposit_required: 1000,
+        amount_paid: 2000,
+        final_total: 2000,
+        balance_due: 0,
+        payment_status: "paid",
+        shipping_payer: "buyer_direct",
+      }),
+      items: [makeCatalogItem(), makeCustomItem()],
+    });
+
+    const lbcAdded = await updateAdminOrderService(
+      ORDER_UUID,
+      {
+        shippingPayer: "seller_paid_lbc",
+        deliveryFee: 250,
+      },
+      deps
+    );
+
+    expect(lbcAdded.ok).toBe(true);
+    if (!lbcAdded.ok) {
+      throw new Error("Expected ok result");
+    }
+
+    expect(lbcAdded.order.final_total).toBe(2250);
+    expect(lbcAdded.order.amount_paid).toBe(2000);
+    expect(lbcAdded.order.balance_due).toBe(250);
+    expect(lbcAdded.order.payment_status).toBe("deposit_verified");
+
+    const { deps: zeroPaidDeps } = createInMemoryUpdateDeps({
+      order: makeBaseOrder({
+        items_subtotal: 0,
+        deposit_required: null,
+        amount_paid: 0,
+        final_total: 0,
+        balance_due: 0,
+        payment_status: "paid",
+        shipping_payer: "buyer_direct",
+      }),
+      items: [makeCatalogItem({ unit_price_snapshot: 0 })],
+    });
+
+    const zeroPaidLbc = await updateAdminOrderService(
+      ORDER_UUID,
+      {
+        shippingPayer: "seller_paid_lbc",
+        deliveryFee: 250,
+      },
+      zeroPaidDeps
+    );
+    expect(zeroPaidLbc.ok).toBe(true);
+    if (zeroPaidLbc.ok) {
+      expect(zeroPaidLbc.order.balance_due).toBe(250);
+      expect(zeroPaidLbc.order.payment_status).toBe("unpaid");
+    }
+  });
 });
 
 describe("Default Supabase deps UUID validation & private signed URLs", () => {
@@ -823,6 +917,92 @@ describe("OrderDetailManager UI (contact templates, quote editor, LBC fee, QR ve
       expect(screen.getAllByText(/₱2,250/).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(/₱1,750/).length).toBeGreaterThanOrEqual(1);
     });
+  });
+
+  it("uses step='0.01' and noValidate on forms so decimal LBC fees (185.50) submit cleanly without browser step='1' rejection", async () => {
+    const initialOrder = makeBaseOrder({
+      items_subtotal: 2000,
+      amount_paid: 500,
+      final_total: 2000,
+      balance_due: 1500,
+      shipping_payer: "buyer_direct",
+    });
+    const initialItems = [makeCatalogItem(), makeCustomItem()];
+    const updatedOrder = {
+      ...initialOrder,
+      shipping_payer: "seller_paid_lbc" as const,
+      delivery_fee: 185.5,
+      final_total: 2185.5,
+      balance_due: 1685.5,
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ order: updatedOrder, items: initialItems }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    render(
+      React.createElement(OrderDetailManager, {
+        initialOrder,
+        initialItems,
+        receiptSignedUrl: null,
+        itemReferenceSignedUrls: {},
+      })
+    );
+
+    const feeInput = screen.getByLabelText(
+      /LBC \/ Shipping Fee/i
+    ) as HTMLInputElement;
+    expect(feeInput.getAttribute("step")).toBe("0.01");
+
+    const quotePriceInput = screen.getByLabelText(
+      /Presyo Bawat Piraso \(₱\)/i
+    ) as HTMLInputElement;
+    expect(quotePriceInput.getAttribute("step")).toBe("0.01");
+
+    const depositField = screen.getByLabelText(
+      /Kailangang Downpayment \(₱\)/i
+    ) as HTMLInputElement;
+    expect(depositField.getAttribute("step")).toBe("0.01");
+
+    const shippingForm = feeInput.closest("form");
+    const quoteForm = quotePriceInput.closest("form");
+    const statusForm = screen.getByLabelText(/^Status ng Order$/i).closest("form");
+    expect(shippingForm?.hasAttribute("novalidate")).toBe(true);
+    expect(quoteForm?.hasAttribute("novalidate")).toBe(true);
+    expect(statusForm?.hasAttribute("novalidate")).toBe(true);
+
+    fireEvent.click(screen.getByLabelText(/Seller ang nagbayad sa LBC/i));
+    fireEvent.change(feeInput, { target: { value: "185.50" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /I-save ang LBC at Tracking/i })
+    );
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        `/api/admin/orders/${ORDER_UUID}`,
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({
+            shippingPayer: "seller_paid_lbc",
+            deliveryFee: 185.5,
+            trackingNumber: null,
+          }),
+        })
+      );
+    });
+
+    // Negative fee triggers inline Tagalog error (no native tooltip block via noValidate)
+    fireEvent.change(feeInput, { target: { value: "-25" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /I-save ang LBC at Tracking/i })
+    );
+    expect(
+      screen.getByText(/Maglagay ng tamang halaga \(₱0 o pataas\) para sa LBC/i)
+    ).toBeTruthy();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it("renders Quote Editor, QR verification buttons, Status/Note form, and Sample Photo modal cleanly", async () => {

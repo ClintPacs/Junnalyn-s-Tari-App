@@ -844,7 +844,7 @@ export function OrderDetailManager({
               </h2>
             </div>
 
-            <form onSubmit={handleSaveQuote} className="space-y-4">
+            <form onSubmit={handleSaveQuote} noValidate className="space-y-4">
               {editableQuoteItems.map((item) => {
                 const inputId = `quote-price-${item.id}`;
                 return (
@@ -860,7 +860,7 @@ export function OrderDetailManager({
                       id={inputId}
                       type="number"
                       min={0}
-                      step="1"
+                      step="0.01"
                       inputMode="decimal"
                       value={quotePrices[item.id] ?? ""}
                       onChange={(event) => {
@@ -892,7 +892,7 @@ export function OrderDetailManager({
                   id="quote-deposit-required"
                   type="number"
                   min={0}
-                  step="1"
+                  step="0.01"
                   inputMode="decimal"
                   value={depositInput}
                   onChange={(event) => {
@@ -938,7 +938,7 @@ export function OrderDetailManager({
             </p>
           ) : null}
 
-          <form onSubmit={handleSaveShipping} className="space-y-4">
+          <form onSubmit={handleSaveShipping} noValidate className="space-y-4">
             <fieldset className="space-y-3">
               <legend className="text-base font-bold text-[var(--color-foreground)]">
                 Sino ang Magbabayad ng Shipping / LBC?
@@ -1010,7 +1010,7 @@ export function OrderDetailManager({
                 id="admin-delivery-fee"
                 type="number"
                 min={0}
-                step="1"
+                step="0.01"
                 inputMode="decimal"
                 value={deliveryFeeInput}
                 onChange={(event) => {
@@ -1201,7 +1201,7 @@ export function OrderDetailManager({
             </h2>
           </div>
 
-          <form onSubmit={handleSaveStatus} className="space-y-4">
+          <form onSubmit={handleSaveStatus} noValidate className="space-y-4">
             <div className="space-y-1.5">
               <label
                 htmlFor="admin-order-status"

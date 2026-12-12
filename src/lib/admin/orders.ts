@@ -399,7 +399,7 @@ export async function updateAdminOrderService(
           };
         }
         nextPaymentStatus = "deposit_verified";
-        nextAmountPaid = Math.max(nextAmountPaid, nextDepositRequired);
+        nextAmountPaid = nextDepositRequired;
         break;
       }
       case "mark_paid": {
@@ -433,6 +433,15 @@ export async function updateAdminOrderService(
     shippingPayer: nextShippingPayer,
     amountPaid: nextAmountPaid,
   });
+
+  if (
+    patch.paymentAction !== "mark_paid" &&
+    nextPaymentStatus === "paid" &&
+    finalTotals.balanceDue !== null &&
+    finalTotals.balanceDue > 0
+  ) {
+    nextPaymentStatus = nextAmountPaid > 0 ? "deposit_verified" : "unpaid";
+  }
 
   const orderPatch: Partial<Omit<Order, "id" | "order_code" | "created_at">> = {
     status: nextStatus,
