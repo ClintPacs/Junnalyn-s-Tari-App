@@ -1,0 +1,763 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Hammer,
+  Minus,
+  Plus,
+  ShoppingCart,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { useCart } from "@/components/cart/CartProvider";
+import { calculateCustomTariUnitPrice } from "@/lib/domain/pricing";
+import { formatPhp } from "@/lib/domain/tagalog";
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  MAX_UPLOAD_BYTES,
+} from "@/lib/domain/validation";
+import { compressImageFile } from "@/lib/media/compress";
+import type {
+  CustomTariGroupKey,
+  CustomTariOption,
+  CustomTariSpecs,
+  PublicStoreSettings,
+} from "@/types/store";
+
+interface GroupMeta {
+  key: CustomTariGroupKey;
+  title: string;
+  helper: string;
+}
+
+const GROUP_ORDER: GroupMeta[] = [
+  {
+    key: "curve",
+    title: "1. Estilo / Kurba ng Talim",
+    helper: "Piliin ang korte o kurba ng iyong custom tari.",
+  },
+  {
+    key: "length",
+    title: "2. Haba ng Talim",
+    helper: "Piliin ang eksaktong haba sa pulgada.",
+  },
+  {
+    key: "steel",
+    title: "3. Klase ng Bakal",
+    helper: "Piliin ang bakal na gusto mong ipangpanday.",
+  },
+  {
+    key: "ring",
+    title: "4. Ring Setup",
+    helper: "Piliin kung may ring o walang ring.",
+  },
+  {
+    key: "finish",
+    title: "5. Finish",
+    helper: "Piliin kung semi-finish o handa na sa laban.",
+  },
+];
+
+function formatPriceDelta(delta: number): string {
+  if (delta === 0) {
+    return "Kasama sa base price";
+  }
+  if (delta > 0) {
+    return `+${formatPhp(delta)}`;
+  }
+  return `-${formatPhp(Math.abs(delta))}`;
+}
+
+export function CustomTariBuilder({
+  settings,
+  options,
+}: {
+  settings: PublicStoreSettings;
+  options: CustomTariOption[];
+}) {
+  const { addCustomTariItem, openCart } = useCart();
+
+  const groupedOptions = useMemo(() => {
+    const map: Record<CustomTariGroupKey, CustomTariOption[]> = {
+      curve: [],
+      length: [],
+      steel: [],
+      ring: [],
+      finish: [],
+    };
+    for (const option of options) {
+      if (option.is_active && map[option.group_key]) {
+        map[option.group_key].push(option);
+      }
+    }
+    for (const key of Object.keys(map) as CustomTariGroupKey[]) {
+      map[key].sort((a, b) => a.sort_order - b.sort_order);
+    }
+    return map;
+  }, [options]);
+
+  const [selectedIds, setSelectedIds] = useState<
+    Record<CustomTariGroupKey, string>
+  >(() => ({
+    curve: groupedOptions.curve[0]?.id ?? "",
+    length: groupedOptions.length[0]?.id ?? "",
+    steel: groupedOptions.steel[0]?.id ?? "",
+    ring: groupedOptions.ring[0]?.id ?? "",
+    finish: groupedOptions.finish[0]?.id ?? "",
+  }));
+
+  const [quantity, setQuantity] = useState<number>(1);
+  const [quantityText, setQuantityText] = useState<string>("1");
+  const [notes, setNotes] = useState<string>("");
+  const [forQuoteToggle, setForQuoteToggle] = useState<boolean>(
+    settings.custom_tari_quote_only
+  );
+  const [referenceImagePath, setReferenceImagePath] = useState<string | null>(
+    null
+  );
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState<boolean>(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [addedFeedback, setAddedFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
+  const effectiveForQuote = settings.custom_tari_quote_only || forQuoteToggle;
+
+  const selectedOptionObjects = useMemo(() => {
+    const list: CustomTariOption[] = [];
+    for (const group of GROUP_ORDER) {
+      const selectedId = selectedIds[group.key];
+      const match = groupedOptions[group.key].find((o) => o.id === selectedId);
+      if (match) {
+        list.push(match);
+      }
+    }
+    return list;
+  }, [groupedOptions, selectedIds]);
+
+  const missingGroup = GROUP_ORDER.find(
+    (group) =>
+      groupedOptions[group.key].length > 0 &&
+      !groupedOptions[group.key].some((o) => o.id === selectedIds[group.key])
+  );
+
+  const computedUnitPrice = useMemo(
+    () =>
+      calculateCustomTariUnitPrice(
+        settings.custom_tari_base_price,
+        selectedOptionObjects
+      ),
+    [settings.custom_tari_base_price, selectedOptionObjects]
+  );
+
+  const totalPrice = effectiveForQuote ? null : computedUnitPrice * quantity;
+  const estimatedDeposit =
+    !effectiveForQuote &&
+    settings.deposit_option_enabled &&
+    totalPrice !== null
+      ? Math.round(totalPrice * (settings.deposit_percent / 100))
+      : null;
+
+  const applyQuantity = (next: number) => {
+    const clamped = Math.min(1000, Math.max(1, Math.floor(next)));
+    setQuantity(clamped);
+    setQuantityText(String(clamped));
+  };
+
+  const handleQuantityChange = (raw: string) => {
+    const digitsOnly = raw.replace(/\D+/g, "");
+    setQuantityText(digitsOnly);
+    if (!digitsOnly) {
+      return;
+    }
+    const parsed = Number.parseInt(digitsOnly, 10);
+    if (!Number.isNaN(parsed)) {
+      setQuantity(Math.min(1000, Math.max(1, parsed)));
+    }
+  };
+
+  const handleQuantityBlur = () => {
+    setQuantityText(String(quantity));
+  };
+
+  const handlePhotoSelect = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+
+    setUploadError(null);
+
+    if (
+      !ALLOWED_IMAGE_MIME_TYPES.includes(
+        file.type as (typeof ALLOWED_IMAGE_MIME_TYPES)[number]
+      )
+    ) {
+      setUploadError(
+        "Larawan na JPG, PNG, o WebP lamang ang puwedeng i-upload."
+      );
+      return;
+    }
+
+    setUploadingPhoto(true);
+
+    try {
+      const compressed = await compressImageFile(file, 1600, 0.82);
+
+      if (compressed.size > MAX_UPLOAD_BYTES) {
+        setUploadError(
+          "Masyadong malaki ang larawan (lagpas 5 MB). Pumili ng mas maliit na photo."
+        );
+        return;
+      }
+
+      const localPreview = URL.createObjectURL(compressed);
+      setPreviewUrl((prev) => {
+        if (prev) {
+          URL.revokeObjectURL(prev);
+        }
+        return localPreview;
+      });
+
+      const body = new FormData();
+      body.append("file", compressed);
+      body.append("kind", "reference");
+
+      const response = await fetch("/api/uploads/order-file", {
+        method: "POST",
+        body,
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        path?: string;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !data?.path) {
+        setReferenceImagePath(null);
+        setUploadError(
+          data?.error ??
+            "Hindi na-upload ang sample photo sa server sa ngayon. Puwede mo pa ring ituloy ang pag-order at i-send sa Messenger pagkatapos."
+        );
+        return;
+      }
+
+      setReferenceImagePath(data.path);
+    } catch {
+      setReferenceImagePath(null);
+      setUploadError(
+        "Nagkaroon ng problema sa pag-upload ng larawan. Puwede mo pa ring ituloy ang pag-order at i-send ang sample photo sa Messenger."
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const clearSamplePhoto = () => {
+    setPreviewUrl((prev) => {
+      if (prev) {
+        URL.revokeObjectURL(prev);
+      }
+      return null;
+    });
+    setReferenceImagePath(null);
+    setUploadError(null);
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+
+    if (missingGroup) {
+      setFormError(`Paki-pili muna ang opsyon para sa: ${missingGroup.title}`);
+      return;
+    }
+
+    const specs: CustomTariSpecs = {
+      curve:
+        groupedOptions.curve.find((o) => o.id === selectedIds.curve)?.label ??
+        "Custom",
+      length:
+        groupedOptions.length.find((o) => o.id === selectedIds.length)?.label ??
+        "Custom",
+      steel:
+        groupedOptions.steel.find((o) => o.id === selectedIds.steel)?.label ??
+        "Custom",
+      ring:
+        groupedOptions.ring.find((o) => o.id === selectedIds.ring)?.label ??
+        "Custom",
+      finish:
+        groupedOptions.finish.find((o) => o.id === selectedIds.finish)?.label ??
+        "Custom",
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    };
+
+    const optionIds = selectedOptionObjects.map((o) => o.id);
+    const title = `Custom Tari (${specs.curve} • ${specs.length} • ${specs.steel})`;
+
+    addCustomTariItem({
+      title,
+      optionIds,
+      specs,
+      unitPrice: effectiveForQuote ? null : computedUnitPrice,
+      quantity,
+      isForQuote: effectiveForQuote,
+      notes: notes.trim() || undefined,
+      referenceImagePath: referenceImagePath ?? undefined,
+    });
+
+    setAddedFeedback(`${quantity} × ${title}`);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      {/* Header & Lead Time Banner */}
+      <section className="rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-7">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 py-1 text-sm font-bold text-[var(--color-on-accent)]">
+              <Hammer className="h-4 w-4" aria-hidden={true} />
+              <span>Made-to-Order</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-1 text-sm font-bold text-[var(--color-foreground)]">
+              <Clock className="h-4 w-4 text-[var(--color-accent)]" aria-hidden={true} />
+              <span>{settings.custom_tari_lead_time}</span>
+            </span>
+          </div>
+
+          <h1 className="text-2xl font-bold leading-tight text-[var(--color-foreground)] sm:text-3xl">
+            Pagawa ng Custom Tari
+          </h1>
+          <p className="max-w-2xl text-[17px] leading-relaxed text-[var(--color-muted-foreground)]">
+            Piliin ang bawat detalye sa ibaba. Puwedeng umorder ng fixed-price
+            custom tari o magpa-quote kung may espesyal na sukat o request.
+          </p>
+
+          {settings.deposit_option_enabled ? (
+            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 py-3 text-base font-semibold text-[var(--color-foreground)]">
+              {settings.deposit_required_for_custom
+                ? `Paalala: Kailangan ng ${settings.deposit_percent}% QR downpayment para sa fixed-price custom tari bago simulan ang paggawa.`
+                : `Puwede mong piliin sa Checkout ang ${settings.deposit_percent}% QR downpayment + Cash balance, Full QR, o buong COD / Cash on Pickup.`}
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Step-by-Step Pickers */}
+        <div className="space-y-5 lg:col-span-2">
+          {GROUP_ORDER.map((group) => {
+            const list = groupedOptions[group.key];
+            return (
+              <section
+                key={group.key}
+                className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-5"
+              >
+                <div>
+                  <h2 className="text-xl font-bold text-[var(--color-foreground)]">
+                    {group.title}
+                  </h2>
+                  <p className="text-base text-[var(--color-muted-foreground)]">
+                    {group.helper}
+                  </p>
+                </div>
+
+                {list.length === 0 ? (
+                  <p className="rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3 text-base text-[var(--color-muted-foreground)]">
+                    Wala pang naka-set na opsyon sa ngayon — ilagay sa
+                    Karagdagang Detalye sa ibaba.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {list.map((option) => {
+                      const active = selectedIds[group.key] === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedIds((prev) => ({
+                              ...prev,
+                              [group.key]: option.id,
+                            }))
+                          }
+                          aria-pressed={active}
+                          className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border-2 px-4 py-3 text-left transition-colors ${
+                            active
+                              ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                              : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                          }`}
+                        >
+                          <span className="text-base font-bold leading-snug">
+                            {option.label}
+                          </span>
+                          <span
+                            className={`mt-0.5 text-sm font-semibold tabular-nums ${
+                              active
+                                ? "text-[#E7E5E4]"
+                                : "text-[var(--color-muted-foreground)]"
+                            }`}
+                          >
+                            {effectiveForQuote
+                              ? "Para sa quote review"
+                              : formatPriceDelta(option.price_delta)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+
+          {/* Quantity */}
+          <section className="space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-5">
+            <div>
+              <h2 className="text-xl font-bold text-[var(--color-foreground)]">
+                6. Dami (Quantity)
+              </h2>
+              <p className="text-base text-[var(--color-muted-foreground)]">
+                Flat per-piece pricing bawat piraso kahit maramihan.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-3">
+              {[1, 2, 6].map((quickQty) => (
+                <button
+                  key={quickQty}
+                  type="button"
+                  onClick={() => applyQuantity(quickQty)}
+                  className={`inline-flex min-h-[48px] items-center justify-center rounded-xl border px-4 text-base font-bold tabular-nums transition-colors ${
+                    quantity === quickQty
+                      ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                      : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                  }`}
+                >
+                  {quickQty} piraso
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="custom-tari-qty"
+                className="block text-base font-bold text-[var(--color-foreground)]"
+              >
+                Eksaktong Dami (Piraso)
+              </label>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => applyQuantity(quantity - 1)}
+                  aria-label="Bawasan ang dami ng custom tari"
+                  className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                >
+                  <Minus className="h-5 w-5" aria-hidden={true} />
+                </button>
+                <input
+                  id="custom-tari-qty"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={1000}
+                  value={quantityText}
+                  onChange={(event) => handleQuantityChange(event.target.value)}
+                  onBlur={handleQuantityBlur}
+                  className="min-h-[48px] w-full max-w-[140px] rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-center text-xl font-bold text-[var(--color-foreground)] tabular-nums"
+                />
+                <button
+                  type="button"
+                  onClick={() => applyQuantity(quantity + 1)}
+                  aria-label="Dagdagan ang dami ng custom tari"
+                  className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                >
+                  <Plus className="h-5 w-5" aria-hidden={true} />
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Optional Notes & Sample Photo */}
+          <section className="space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-5">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="custom-tari-notes"
+                className="block text-xl font-bold text-[var(--color-foreground)]"
+              >
+                7. Karagdagang Detalye / Request (Opsyonal)
+              </label>
+              <p className="text-base text-[var(--color-muted-foreground)]">
+                Halimbawa: sukat ng paa ng manok, anggulo ng ring, o espesyal na
+                hasa.
+              </p>
+              <textarea
+                id="custom-tari-notes"
+                rows={3}
+                maxLength={500}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="Isulat ang iba pang detalye o sukat kung mayroon..."
+                className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5 text-base text-[var(--color-foreground)] placeholder:text-[#78716C]"
+              />
+              <p className="text-right text-sm font-semibold text-[var(--color-muted-foreground)] tabular-nums">
+                {notes.length} / 500
+              </p>
+            </div>
+
+            <div className="space-y-3 border-t border-[var(--color-border)] pt-4">
+              <div>
+                <label
+                  htmlFor="custom-tari-photo"
+                  className="block text-xl font-bold text-[var(--color-foreground)]"
+                >
+                  8. Sample Photo (Opsyonal)
+                </label>
+                <p className="text-base text-[var(--color-muted-foreground)]">
+                  Kung may hawak kang litrato ng gusto mong korte o sukat,
+                  puwedeng mag-upload ng isang photo (JPG, PNG, o WebP).
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <label
+                  htmlFor="custom-tari-photo"
+                  className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+                >
+                  <Upload className="h-5 w-5" aria-hidden={true} />
+                  <span>
+                    {uploadingPhoto
+                      ? "Ina-upload ang larawan..."
+                      : previewUrl
+                        ? "Palitan ang Sample Photo"
+                        : "Mag-upload ng Sample Photo"}
+                  </span>
+                </label>
+                <input
+                  id="custom-tari-photo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handlePhotoSelect}
+                  disabled={uploadingPhoto}
+                  className="sr-only"
+                />
+
+                {previewUrl ? (
+                  <button
+                    type="button"
+                    onClick={clearSamplePhoto}
+                    className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-semibold text-[var(--color-destructive)] hover:bg-[#FEF2F2]"
+                  >
+                    <Trash2 className="h-5 w-5" aria-hidden={true} />
+                    <span>Alisin ang Photo</span>
+                  </button>
+                ) : null}
+              </div>
+
+              {previewUrl ? (
+                <div className="flex items-center gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3">
+                  <img
+                    src={previewUrl}
+                    alt="Sample photo ng custom tari"
+                    className="h-20 w-20 rounded-lg border border-[var(--color-border)] object-cover"
+                  />
+                  <div className="text-sm font-semibold">
+                    {referenceImagePath ? (
+                      <p className="text-[var(--color-success)]">
+                        Na-upload na at naka-attach sa iyong custom tari.
+                      </p>
+                    ) : (
+                      <p className="text-[var(--color-muted-foreground)]">
+                        {uploadingPhoto
+                          ? "Hinahanda at ina-upload ang larawan..."
+                          : "Nakahanda ang preview ng larawan."}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+
+              {uploadError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl border border-[var(--color-warning)] bg-[#FFFBEB] p-3.5 text-base font-semibold text-[#92400E]"
+                >
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden={true} />
+                  <span>{uploadError}</span>
+                </div>
+              ) : null}
+            </div>
+          </section>
+
+          {/* Quote Toggle Card */}
+          <section className="rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5">
+            <label className="flex min-h-[56px] cursor-pointer items-start gap-4">
+              <input
+                type="checkbox"
+                checked={effectiveForQuote}
+                disabled={settings.custom_tari_quote_only}
+                onChange={(event) => setForQuoteToggle(event.target.checked)}
+                className="mt-1 h-6 w-6 shrink-0 accent-[var(--color-accent)]"
+              />
+              <div className="space-y-1">
+                <span className="block text-lg font-bold text-[var(--color-foreground)]">
+                  May espesyal na request — pa-quote muna sa seller
+                </span>
+                <span className="block text-base text-[var(--color-muted-foreground)]">
+                  {settings.custom_tari_quote_only
+                    ? "Naka-Quote Review mode ang shop sa ngayon: ire-review muna ng seller ang bawat custom order bago magbayad."
+                    : "Lagyan ng tsek kung may espesyal na sukat o materyales na kailangang presyuhan muna ng panday bago magbayad."}
+                </span>
+              </div>
+            </label>
+          </section>
+        </div>
+
+        {/* Sticky Summary Card */}
+        <aside className="lg:col-span-1">
+          <div className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 lg:sticky lg:top-6">
+            <h2 className="text-xl font-bold text-[var(--color-foreground)]">
+              Buod ng Iyong Custom Tari
+            </h2>
+
+            <dl className="space-y-2.5 border-y border-[var(--color-border)] py-4 text-base">
+              {GROUP_ORDER.map((group) => {
+                const selected = groupedOptions[group.key].find(
+                  (o) => o.id === selectedIds[group.key]
+                );
+                return (
+                  <div
+                    key={group.key}
+                    className="flex items-start justify-between gap-3"
+                  >
+                    <dt className="font-semibold text-[var(--color-muted-foreground)]">
+                      {group.title.replace(/^\d+\.\s*/, "")}:
+                    </dt>
+                    <dd className="text-right font-bold text-[var(--color-foreground)]">
+                      {selected?.label ?? "Ilagay sa note"}
+                    </dd>
+                  </div>
+                );
+              })}
+              <div className="flex items-start justify-between gap-3">
+                <dt className="font-semibold text-[var(--color-muted-foreground)]">
+                  Dami:
+                </dt>
+                <dd className="font-bold text-[var(--color-foreground)] tabular-nums">
+                  {quantity} piraso
+                </dd>
+              </div>
+            </dl>
+
+            <div className="space-y-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-4">
+              {effectiveForQuote ? (
+                <>
+                  <p className="text-sm font-bold uppercase tracking-wide text-[var(--color-warning)]">
+                    Presyo: Pa-quote muna
+                  </p>
+                  <p className="text-2xl font-bold text-[var(--color-foreground)]">
+                    {formatPhp(null)}
+                  </p>
+                  <p className="text-sm text-[var(--color-muted-foreground)]">
+                    Ire-review muna ng seller ang iyong request at magse-send ng
+                    final presyo bago magbayad.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-baseline justify-between gap-2 text-sm font-semibold text-[var(--color-muted-foreground)] tabular-nums">
+                    <span>Presyo bawat piraso:</span>
+                    <span>{formatPhp(computedUnitPrice)}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-base font-bold text-[var(--color-foreground)]">
+                      Kabuuang Halaga:
+                    </span>
+                    <span className="text-2xl font-bold text-[var(--color-foreground)] tabular-nums">
+                      {formatPhp(totalPrice)}
+                    </span>
+                  </div>
+                  {estimatedDeposit !== null ? (
+                    <p className="text-sm font-semibold text-[var(--color-muted-foreground)] tabular-nums">
+                      Tinantyang {settings.deposit_percent}% QR Downpayment:{" "}
+                      {formatPhp(estimatedDeposit)}
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </div>
+
+            {formError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-[var(--color-destructive)] bg-[#FEF2F2] p-3 text-base font-semibold text-[var(--color-destructive)]"
+              >
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden={true} />
+                <span>{formError}</span>
+              </div>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={uploadingPhoto}
+              className="inline-flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-[var(--color-primary)] px-6 text-lg font-bold text-[var(--color-on-primary)] transition-colors hover:bg-[#292524] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <ShoppingCart className="h-5 w-5" aria-hidden={true} />
+              <span>Idagdag sa Cart</span>
+            </button>
+
+            {addedFeedback ? (
+              <div
+                role="status"
+                className="space-y-3 rounded-2xl border-2 border-[var(--color-success)] bg-[#F0FDF4] p-4"
+              >
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2
+                    className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-success)]"
+                    aria-hidden={true}
+                  />
+                  <p className="text-base font-bold text-[#14532D]">
+                    Nadagdag sa cart: {addedFeedback}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={openCart}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-bold text-[var(--color-foreground)] hover:bg-[var(--color-muted)]"
+                  >
+                    <ShoppingCart className="h-5 w-5" aria-hidden={true} />
+                    <span>Tingnan ang Cart</span>
+                  </button>
+                  <Link
+                    href="/checkout"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 text-base font-bold text-[var(--color-on-primary)] hover:bg-[#292524]"
+                  >
+                    <span>Tumuloy sa Checkout</span>
+                    <ArrowRight className="h-5 w-5" aria-hidden={true} />
+                  </Link>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </aside>
+      </div>
+    </form>
+  );
+}
