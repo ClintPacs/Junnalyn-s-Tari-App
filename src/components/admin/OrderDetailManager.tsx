@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -123,6 +123,17 @@ export function OrderDetailManager({
     title: string;
   } | null>(null);
   const [copiedUpdateMessage, setCopiedUpdateMessage] = useState(false);
+  const [copyUpdateError, setCopyUpdateError] = useState<string | null>(null);
+  const [showCopyUpdateFallback, setShowCopyUpdateFallback] = useState(false);
+  const copyTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current !== null) {
+        window.clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!enlargedImage) {
@@ -156,6 +167,26 @@ export function OrderDetailManager({
     ? normalizedPhone.telHref
     : `tel:${order.buyer_phone}`;
 
+  const effectiveDeliveryFee = useMemo(() => {
+    const trimmedFee = deliveryFeeInput.trim();
+    if (trimmedFee === "") {
+      return null;
+    }
+    const parsed = Number(trimmedFee);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : order.delivery_fee;
+  }, [deliveryFeeInput, order.delivery_fee]);
+
+  const liveLbcPreview = useMemo(
+    () =>
+      recalculateOrderTotals({
+        itemsSubtotal: order.items_subtotal,
+        deliveryFee: effectiveDeliveryFee,
+        shippingPayer,
+        amountPaid: order.amount_paid,
+      }),
+    [effectiveDeliveryFee, order.amount_paid, order.items_subtotal, shippingPayer]
+  );
+
   const smsQuoteBody = useMemo(() => {
     if (order.items_subtotal === null) {
       return `Magandang araw po ${order.buyer_name}! Sinusuri na namin ang iyong custom order (${order.order_code}) at ipapadala agad ang final quote. Salamat po!`;
@@ -168,52 +199,90 @@ export function OrderDetailManager({
   }, [order]);
 
   const smsLbcBody = useMemo(() => {
-    const tracking =
-      order.tracking_number?.trim() || trackingNumberInput.trim() || "";
+    const tracking = trackingNumberInput.trim();
     const trackingPart = tracking ? ` LBC Tracking: ${tracking}.` : "";
-    const feeValue =
-      order.delivery_fee !== null
-        ? order.delivery_fee
-        : deliveryFeeInput.trim() !== "" && !Number.isNaN(Number(deliveryFeeInput))
-          ? Number(deliveryFeeInput)
-          : null;
+    const feeValue = effectiveDeliveryFee;
+    const balanceDisplay = formatPhp(liveLbcPreview.balanceDue);
     const branch = order.pickup_note?.trim() || "";
     if (order.fulfillment_method === "cop") {
       const branchPart = branch ? ` LBC Branch (COP): ${branch}.` : "";
       const feePart =
-        order.shipping_payer === "seller_paid_lbc"
-          ? ` LBC Fee: ${formatPhp(feeValue ?? 0)} (kasama sa balanse).`
+        shippingPayer === "seller_paid_lbc"
+          ? feeValue !== null
+            ? ` LBC Fee: ${formatPhp(feeValue)} (kasama sa balanse).`
+            : " LBC Fee: Seller ang nagbayad sa LBC (kasama sa balanse)."
           : feeValue !== null
             ? ` LBC Fee: ${formatPhp(feeValue)} (babayaran sa LBC branch pag-claim).`
             : "";
-      return `Magandang araw po ${order.buyer_name}! Update sa iyong LBC Cash on Pickup (COP) order ${order.order_code}:${branchPart}${trackingPart}${feePart} Natitirang balanse: ${formatPhp(order.balance_due)}. Pakidala ang valid ID pag-claim sa LBC branch. Salamat po!`;
+      return `Magandang araw po ${order.buyer_name}! Update sa iyong LBC Cash on Pickup (COP) order ${order.order_code}:${branchPart}${trackingPart}${feePart} Natitirang balanse: ${balanceDisplay}. Pakidala ang valid ID pag-claim sa LBC branch. Salamat po!`;
     }
     const feePart =
-      order.shipping_payer === "seller_paid_lbc"
-        ? ` LBC Fee: ${formatPhp(feeValue ?? 0)} (idagdag sa balanse).`
+      shippingPayer === "seller_paid_lbc"
+        ? feeValue !== null
+          ? ` LBC Fee: ${formatPhp(feeValue)} (idagdag sa balanse).`
+          : " LBC Fee: Seller ang nagbayad sa LBC (idagdag sa balanse)."
         : feeValue !== null
           ? ` LBC Fee: ${formatPhp(feeValue)} (direkta babayaran sa courier).`
           : "";
-    return `Magandang araw po ${order.buyer_name}! Update sa iyong LBC Cash on Delivery order ${order.order_code}:${trackingPart}${feePart} Natitirang balanse: ${formatPhp(order.balance_due)}. Salamat po!`;
-  }, [order, trackingNumberInput, deliveryFeeInput]);
+    return `Magandang araw po ${order.buyer_name}! Update sa iyong LBC Cash on Delivery order ${order.order_code}:${trackingPart}${feePart} Natitirang balanse: ${balanceDisplay}. Salamat po!`;
+  }, [
+    effectiveDeliveryFee,
+    liveLbcPreview.balanceDue,
+    order.buyer_name,
+    order.fulfillment_method,
+    order.order_code,
+    order.pickup_note,
+    shippingPayer,
+    trackingNumberInput,
+  ]);
 
   const smsCopReadyBody = useMemo(() => {
     const branch = order.pickup_note?.trim() || "napiling LBC Branch";
-    const tracking =
-      order.tracking_number?.trim() || trackingNumberInput.trim() || "";
+    const tracking = trackingNumberInput.trim();
     const trackingPart = tracking ? ` LBC Tracking: ${tracking}.` : "";
-    return `Magandang araw po ${order.buyer_name}! Handa na para i-claim sa LBC Branch (COP) — ${branch} ang order ${order.order_code}.${trackingPart} Balanse pag-claim: ${formatPhp(order.balance_due)}. Dalhin ang valid ID at tracking number sa LBC. Salamat po!`;
-  }, [order, trackingNumberInput]);
+    const feeValue = effectiveDeliveryFee;
+    const feePart =
+      shippingPayer === "seller_paid_lbc"
+        ? feeValue !== null
+          ? ` LBC Fee: ${formatPhp(feeValue)} (kasama sa balanse).`
+          : ""
+        : feeValue !== null
+          ? ` LBC Fee: ${formatPhp(feeValue)} (babayaran sa LBC branch pag-claim).`
+          : "";
+    return `Magandang araw po ${order.buyer_name}! Handa na para i-claim sa LBC Branch (COP) — ${branch} ang order ${order.order_code}.${trackingPart}${feePart} Balanse pag-claim: ${formatPhp(liveLbcPreview.balanceDue)}. Dalhin ang valid ID at tracking number sa LBC. Salamat po!`;
+  }, [
+    effectiveDeliveryFee,
+    liveLbcPreview.balanceDue,
+    order.buyer_name,
+    order.order_code,
+    order.pickup_note,
+    shippingPayer,
+    trackingNumberInput,
+  ]);
 
   async function handleCopyUpdateMessage() {
+    setCopyUpdateError(null);
+    if (copyTimeoutRef.current !== null) {
+      window.clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = null;
+    }
     try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(smsLbcBody);
-        setCopiedUpdateMessage(true);
-        window.setTimeout(() => setCopiedUpdateMessage(false), 2500);
+      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+        throw new Error("Clipboard unavailable");
       }
+      await navigator.clipboard.writeText(smsLbcBody);
+      setCopiedUpdateMessage(true);
+      setShowCopyUpdateFallback(false);
+      copyTimeoutRef.current = window.setTimeout(() => {
+        setCopiedUpdateMessage(false);
+        copyTimeoutRef.current = null;
+      }, 2500);
     } catch {
       setCopiedUpdateMessage(false);
+      setCopyUpdateError(
+        "Hindi awtomatikong nakopya ang mensahe sa browser na ito. Puwede mong i-select at kopyahin nang mano-mano ang teksto sa ibaba."
+      );
+      setShowCopyUpdateFallback(true);
     }
   }
 
@@ -238,29 +307,6 @@ export function OrderDetailManager({
     editableQuoteItems.length > 0 ||
     order.payment_mode === "for_quote_pending" ||
     order.items_subtotal === null;
-
-  const liveLbcPreview = useMemo(() => {
-    const trimmedFee = deliveryFeeInput.trim();
-    const parsedFee =
-      trimmedFee === ""
-        ? null
-        : Number.isFinite(Number(trimmedFee)) && Number(trimmedFee) >= 0
-          ? Number(trimmedFee)
-          : order.delivery_fee;
-
-    return recalculateOrderTotals({
-      itemsSubtotal: order.items_subtotal,
-      deliveryFee: parsedFee,
-      shippingPayer,
-      amountPaid: order.amount_paid,
-    });
-  }, [
-    deliveryFeeInput,
-    order.amount_paid,
-    order.delivery_fee,
-    order.items_subtotal,
-    shippingPayer,
-  ]);
 
   async function submitOrderPatch(
     payload: AdminOrderUpdatePayload,
@@ -711,6 +757,25 @@ export function OrderDetailManager({
               <span>Paki-send Ulit ng Receipt</span>
             </a>
           </div>
+
+          {copyUpdateError ? (
+            <div
+              role="alert"
+              className="space-y-2 rounded-xl border border-[var(--color-destructive)] bg-[#FEF2F2] p-3.5 text-sm text-[#991B1B]"
+            >
+              <p className="font-bold">{copyUpdateError}</p>
+              {showCopyUpdateFallback ? (
+                <textarea
+                  readOnly
+                  rows={4}
+                  aria-label="Mensahe ng update na puwedeng kopyahin"
+                  value={smsLbcBody}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 text-sm font-medium text-[var(--color-foreground)]"
+                />
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </section>
 

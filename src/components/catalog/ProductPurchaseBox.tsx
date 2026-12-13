@@ -97,7 +97,7 @@ export function ProductGallery({
             <button
               type="button"
               onClick={goPrev}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-base font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-base font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden={true} />
               <span>Nakaraan</span>
@@ -110,7 +110,7 @@ export function ProductGallery({
             <button
               type="button"
               onClick={goNext}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-base font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-base font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
             >
               <span>Susunod</span>
               <ChevronRight className="h-5 w-5" aria-hidden={true} />
@@ -245,7 +245,7 @@ export function ProductPurchaseBox({
               className={`inline-flex min-h-[48px] items-center justify-center rounded-xl border text-base font-bold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                 quantity === pick
                   ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                  : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                  : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
               }`}
             >
               {pick} piraso
@@ -267,7 +267,7 @@ export function ProductPurchaseBox({
             disabled={!product.in_stock || quantity <= 1}
             onClick={() => applyQuantity(quantity - 1)}
             aria-label="Bawasan ang dami"
-            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4] disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Minus className="h-5 w-5" aria-hidden={true} />
           </button>
@@ -290,7 +290,7 @@ export function ProductPurchaseBox({
             disabled={!product.in_stock || quantity >= 1000}
             onClick={() => applyQuantity(quantity + 1)}
             aria-label="Dagdagan ang dami"
-            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4] disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Plus className="h-5 w-5" aria-hidden={true} />
           </button>

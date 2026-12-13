@@ -1221,6 +1221,115 @@ describe("OrderDetailManager UI (contact templates, quote editor, LBC fee, QR ve
     });
   });
 
+  it("keeps LBC SMS and COP branch templates mutually consistent on live unsaved edits and shows Tagalog error + fallback textarea on clipboard failure", async () => {
+    const copOrder = makeBaseOrder({
+      fulfillment_method: "cop",
+      delivery_address: null,
+      pickup_note: "LBC SM Calamba",
+      payment_mode: "qr_deposit_plus_cop",
+      payment_status: "deposit_verified",
+      receipt_image_path: null,
+      shipping_payer: "buyer_direct",
+      delivery_fee: 195,
+      tracking_number: "LBC-OLD-111",
+      items_subtotal: 1500,
+      deposit_required: 500,
+      amount_paid: 500,
+      final_total: 1500,
+      balance_due: 1000,
+    });
+
+    const failingWriteText = vi
+      .fn()
+      .mockRejectedValue(new Error("Clipboard permission denied"));
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: failingWriteText },
+    });
+
+    const { unmount } = render(
+      React.createElement(OrderDetailManager, {
+        initialOrder: copOrder,
+        initialItems: [makeCatalogItem()],
+        receiptSignedUrl: null,
+        itemReferenceSignedUrls: {},
+      })
+    );
+
+    // Edit shippingPayer -> seller_paid_lbc, fee -> 250, tracking -> LBC-NEW-999 BEFORE saving
+    fireEvent.click(screen.getByLabelText(/Seller ang nagbayad sa LBC/i));
+    fireEvent.change(screen.getByLabelText(/LBC \/ Shipping Fee/i), {
+      target: { value: "250" },
+    });
+    fireEvent.change(screen.getByLabelText(/LBC Tracking Number/i), {
+      target: { value: "LBC-NEW-999" },
+    });
+
+    // Both SMS templates reflect live tracking, live fee, live seller_paid_lbc wording, and live recalculated balance (1500 + 250 - 500 = 1250)
+    const smsLbcHref = decodeURIComponent(
+      screen
+        .getByRole("link", { name: /I-send ang LBC Tracking/i })
+        .getAttribute("href") ?? ""
+    );
+    expect(smsLbcHref).toContain("LBC Tracking: LBC-NEW-999");
+    expect(smsLbcHref).not.toContain("LBC-OLD-111");
+    expect(smsLbcHref).toContain("LBC Fee: ₱250 (kasama sa balanse)");
+    expect(smsLbcHref).toContain("Natitirang balanse: ₱1,250");
+
+    const smsCopHref = decodeURIComponent(
+      screen
+        .getByRole("link", { name: /I-send ang LBC COP Branch Notice/i })
+        .getAttribute("href") ?? ""
+    );
+    expect(smsCopHref).toContain("LBC Tracking: LBC-NEW-999");
+    expect(smsCopHref).not.toContain("LBC-OLD-111");
+    expect(smsCopHref).toContain("LBC Fee: ₱250 (kasama sa balanse)");
+    expect(smsCopHref).toContain("Balanse pag-claim: ₱1,250");
+
+    // Clicking copy when clipboard rejects surfaces role="alert" + read-only fallback textarea with live message
+    fireEvent.click(
+      screen.getByRole("button", { name: /Kopyahin ang Update Message/i })
+    );
+
+    const alertBox = await screen.findByRole("alert");
+    expect(alertBox.textContent).toMatch(/Hindi awtomatikong nakopya/i);
+    expect(screen.queryByText("Nakopya na!")).toBeNull();
+    const fallbackTextarea = screen.getByLabelText(
+      /Mensahe ng update na puwedeng kopyahin/i
+    ) as HTMLTextAreaElement;
+    expect(fallbackTextarea.readOnly).toBe(true);
+    expect(fallbackTextarea.value).toContain("LBC Tracking: LBC-NEW-999");
+    expect(fallbackTextarea.value).toContain("Natitirang balanse: ₱1,250");
+
+    unmount();
+
+    // Also test unavailable navigator.clipboard (undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: undefined,
+    });
+
+    render(
+      React.createElement(OrderDetailManager, {
+        initialOrder: copOrder,
+        initialItems: [makeCatalogItem()],
+        receiptSignedUrl: null,
+        itemReferenceSignedUrls: {},
+      })
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Kopyahin ang Update Message/i })
+    );
+
+    const unavailableAlert = await screen.findByRole("alert");
+    expect(unavailableAlert.textContent).toMatch(/Hindi awtomatikong nakopya/i);
+    const unavailableTextarea = screen.getByLabelText(
+      /Mensahe ng update na puwedeng kopyahin/i
+    ) as HTMLTextAreaElement;
+    expect(unavailableTextarea.value).toContain("LBC Tracking: LBC-OLD-111");
+  });
+
   it("disables verify_deposit when deposit_required is null, decouples verify_deposit from unsaved depositInput, and shows signed-URL fallback copy", async () => {
     // Part 1: deposit_required is null + receipt_image_path set + receiptSignedUrl null
     const nullDepositOrder = makeBaseOrder({

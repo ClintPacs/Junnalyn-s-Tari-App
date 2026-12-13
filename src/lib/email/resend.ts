@@ -110,10 +110,10 @@ export function buildNewOrderEmailContent(
           </div>`
         : "";
       const refHtml = item.reference_image_path
-        ? `<div style="margin-top:4px;font-size:13px;color:#A16207;">May kalakip na sample photo (buksan sa Admin).</div>`
+        ? `<div style="margin-top:4px;font-size:13px;color:#B45309;">May kalakip na sample photo (buksan sa Admin).</div>`
         : "";
 
-      return `<li style="margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #E7E5E4;">
+      return `<li style="margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #E5DDD0;">
         <strong>${item.quantity} × ${escapeHtml(item.title_snapshot)}</strong>
         <div style="font-size:14px;color:#1C1917;">${escapeHtml(priceText)}</div>
         ${specsHtml}
@@ -160,16 +160,16 @@ export function buildNewOrderEmailContent(
 
   const html = `<!DOCTYPE html>
 <html lang="tl">
-<body style="margin:0;padding:16px;background-color:#FAFAF9;color:#0C0A09;font-family:Arial,Helvetica,sans-serif;line-height:1.5;">
-  <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #D6D3D1;border-radius:12px;padding:20px;">
-    <p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#A16207;text-transform:uppercase;">
+<body style="margin:0;padding:16px;background-color:#FDFBF7;color:#0C0A09;font-family:Arial,Helvetica,sans-serif;line-height:1.5;">
+  <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E5DDD0;border-radius:12px;padding:20px;">
+    <p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#991B1B;text-transform:uppercase;">
       ${escapeHtml(settings.store_name || "Mollaneda Tari")}
     </p>
     <h1 style="margin:0 0 16px;font-size:22px;color:#0C0A09;">
       Bagong Order: ${escapeHtml(order.order_code)}
     </h1>
 
-    <div style="margin-bottom:16px;padding:14px;background:#F5F5F4;border-radius:8px;">
+    <div style="margin-bottom:16px;padding:14px;background:#F7F2E8;border-radius:8px;">
       <h2 style="margin:0 0 8px;font-size:16px;">Detalye ng Buyer</h2>
       <p style="margin:4px 0;"><strong>Pangalan:</strong> ${escapeHtml(order.buyer_name)}</p>
       <p style="margin:4px 0;"><strong>Mobile:</strong> ${escapeHtml(order.buyer_phone)}</p>
@@ -189,7 +189,7 @@ export function buildNewOrderEmailContent(
       </ul>
     </div>
 
-    <div style="margin-bottom:20px;padding:14px;background:#F5F5F4;border-radius:8px;">
+    <div style="margin-bottom:20px;padding:14px;background:#F7F2E8;border-radius:8px;">
       <h2 style="margin:0 0 8px;font-size:16px;">Bayad at Kabuuan</h2>
       <p style="margin:4px 0;"><strong>Payment Mode:</strong> ${escapeHtml(paymentModeLabel)}</p>
       <p style="margin:4px 0;"><strong>Payment Status:</strong> ${escapeHtml(paymentStatusLabel)}</p>

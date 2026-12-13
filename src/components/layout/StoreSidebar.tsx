@@ -79,7 +79,7 @@ function SidebarContent({
           </div>
         </Link>
 
-        <nav aria-label="Pangunahing Menu" className="space-y-2.5">
+        <nav aria-label="Pangunahing Menu" className="space-y-3">
           <Link
             href="/"
             aria-current={

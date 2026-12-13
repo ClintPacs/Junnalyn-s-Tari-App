@@ -90,7 +90,7 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
           <button
             type="button"
             onClick={closeCart}
-            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-semibold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-semibold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
           >
             <X className="h-5 w-5" aria-hidden={true} />
             <span>Isara</span>
@@ -106,8 +106,8 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
               />
               <h3 className="text-xl font-bold">Wala pang laman ang iyong cart</h3>
               <p className="mt-2 text-base text-[var(--color-muted-foreground)]">
-                Pumili ng pre-cut garol, ready-made tari, o magpagawa ng
-                custom tari ayon sa sukat na gusto mo.
+                Pumili ng Pre-Cut Blade, Garol, Tari, o magpagawa ng custom tari
+                (Finish Garol) ayon sa sukat na gusto mo.
               </p>
               <div className="mt-6 flex w-full flex-col gap-3">
                 <Link
@@ -125,7 +125,7 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
                     className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-card)] px-5 text-base font-bold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-muted)]"
                   >
                     <Hammer className="h-5 w-5" aria-hidden={true} />
-                    <span>Pagawa ng Custom Tari</span>
+                    <span>Pagawa ng Tari</span>
                   </Link>
                 ) : null}
               </div>
@@ -224,7 +224,7 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
                             updateQuantity(item.id, item.quantity - 1)
                           }
                           aria-label={`Bawasan ang dami ng ${item.title}`}
-                          className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+                          className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
                         >
                           <Minus className="h-5 w-5" aria-hidden={true} />
                         </button>
@@ -237,7 +237,7 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
                             updateQuantity(item.id, item.quantity + 1)
                           }
                           aria-label={`Dagdagan ang dami ng ${item.title}`}
-                          className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+                          className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
                         >
                           <Plus className="h-5 w-5" aria-hidden={true} />
                         </button>
@@ -289,7 +289,7 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
               <button
                 type="button"
                 onClick={clearCart}
-                className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-semibold text-[var(--color-muted-foreground)] transition-colors hover:bg-[#E7E5E4] hover:text-[var(--color-foreground)]"
+                className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-semibold text-[var(--color-muted-foreground)] transition-colors hover:bg-[#EDE5D6] hover:text-[var(--color-foreground)]"
               >
                 I-clear ang Cart
               </button>

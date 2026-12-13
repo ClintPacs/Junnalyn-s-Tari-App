@@ -152,6 +152,7 @@ describe("Mollaneda Tari v2 emblem, PNG icons, palette, and migration 003", () =
     expect(rootLayout).not.toContain("Lyn's Tari");
     expect(rootLayout).toContain("/icons/icon-192.png");
     expect(rootLayout).toContain("/icons/icon-512.png");
+    expect(rootLayout).not.toContain("/icons/icon-192.svg");
 
     const adminLayout = readFileSync(adminLayoutPath, "utf8");
     expect(adminLayout).toContain("Admin — Mollaneda Tari");
@@ -193,6 +194,15 @@ describe("Mollaneda Tari v2 emblem, PNG icons, palette, and migration 003", () =
     expect(settingsUpdateMatch).not.toBeNull();
     const settingsUpdate = settingsUpdateMatch?.[0] ?? "";
     expect(settingsUpdate).toContain("'Mollaneda Tari'");
+    expect(settingsUpdate).toMatch(/tagline\s*=\s*case\s+when\s+tagline\s+in\s*\(/i);
+    expect(settingsUpdate).toContain(
+      "'Matibay na Pre-Cut Garol, Ready-Made, at Custom Tari'"
+    );
+    expect(settingsUpdate).toContain("'Matibay na Garol at Custom Tari'");
+    expect(settingsUpdate).toContain(
+      "'Matibay na Pre-Cut Blade, Garol, Tari, at Custom Pagawa'"
+    );
+    expect(settingsUpdate).toMatch(/else\s+tagline\s+end/i);
     expect(settingsUpdate).toContain("'/images/mollaneda-tari-logo.jpg'");
     expect(settingsUpdate).toContain("'https://www.facebook.com/lyn.mollaneda.1'");
     expect(settingsUpdate).toContain("'09325744332'");

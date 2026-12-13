@@ -89,7 +89,7 @@ export function SellerContactButtons({
                 <a
                   href={entry.parsed.telHref}
                   aria-label={`${callLabel} sa ${entry.display}`}
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
                 >
                   <Phone className="h-4 w-4 shrink-0" aria-hidden={true} />
                   <span>{callLabel}</span>
@@ -101,7 +101,7 @@ export function SellerContactButtons({
                       ? `${smsLabel} sa ${entry.display}`
                       : `Text (SMS) sa ${entry.display}`
                   }
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
                 >
                   <MessageSquare
                     className="h-4 w-4 shrink-0"

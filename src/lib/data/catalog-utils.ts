@@ -59,12 +59,12 @@ function buildBladePlaceholderSvg(
           : "M88 178 L244 62 L252 72 L118 196 Z";
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 320 220" fill="none">
-    <rect width="320" height="220" fill="#F5F5F4"/>
-    <rect x="10" y="10" width="300" height="200" rx="14" fill="#FFFFFF" stroke="#D6D3D1" stroke-width="2"/>
-    <path d="M26 168 H294" stroke="#E7E5E4" stroke-width="1.5" stroke-dasharray="6 6"/>
-    ${showRing ? '<circle cx="88" cy="182" r="20" stroke="#A16207" stroke-width="8" fill="#FAFAF9"/>' : '<rect x="64" y="168" width="44" height="20" rx="4" fill="#E7E5E4" stroke="#78716C" stroke-width="2"/>'}
+    <rect width="320" height="220" fill="#F7F2E8"/>
+    <rect x="10" y="10" width="300" height="200" rx="14" fill="#FFFFFF" stroke="#E5DDD0" stroke-width="2"/>
+    <path d="M26 168 H294" stroke="#E5DDD0" stroke-width="1.5" stroke-dasharray="6 6"/>
+    ${showRing ? '<circle cx="88" cy="182" r="20" stroke="#B45309" stroke-width="8" fill="#FDFBF7"/>' : '<rect x="64" y="168" width="44" height="20" rx="4" fill="#F7F2E8" stroke="#78716C" stroke-width="2"/>'}
     <path d="${bladePath}" fill="#1C1917"/>
-    <path d="${bladePath}" stroke="#A16207" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="${bladePath}" stroke="#B45309" stroke-width="2.5" stroke-linejoin="round"/>
     <rect x="22" y="22" width="166" height="26" rx="6" fill="#1C1917"/>
     <text x="32" y="39" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">${badgeText}</text>
   </svg>`;

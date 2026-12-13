@@ -22,7 +22,7 @@ export default function StoreNotFound() {
         </Link>
         <Link
           href="/custom-tari"
-          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
         >
           <ArrowLeft className="h-5 w-5" aria-hidden={true} />
           <span>Pagawa ng Custom Tari</span>

@@ -51,6 +51,7 @@ export function OrderConfirmationActions({
   const [receiptStatusMessage, setReceiptStatusMessage] = useState<
     string | null
   >(null);
+  const [receiptStatusIsError, setReceiptStatusIsError] = useState(false);
   const [canShareFiles, setCanShareFiles] = useState(false);
 
   useEffect(() => {
@@ -215,8 +216,10 @@ export function OrderConfirmationActions({
 
   const handleSaveOrShareReceipt = async (preferShare = false) => {
     setReceiptStatusMessage(null);
+    setReceiptStatusIsError(false);
     const dataUrl = await ensureReceiptDataUrl();
     if (!dataUrl) {
+      setReceiptStatusIsError(true);
       setReceiptStatusMessage(
         "Hindi ma-generate ang larawan ng resibo sa browser na ito. Puwedeng gamitin ang 'Kopyahin ang Order Details'."
       );
@@ -229,6 +232,7 @@ export function OrderConfirmationActions({
       preferShare,
     });
 
+    setReceiptStatusIsError(false);
     if (outcome === "shared") {
       setReceiptStatusMessage(
         "Nabuksan ang share menu — piliin ang Save Image / Gallery para ma-save ang resibo."
@@ -356,8 +360,12 @@ export function OrderConfirmationActions({
 
           {receiptStatusMessage ? (
             <p
-              role="status"
-              className="rounded-xl border border-[var(--color-success)] bg-[#F0FDF4] px-4 py-2.5 text-sm font-semibold text-[#14532D]"
+              role={receiptStatusIsError ? "alert" : "status"}
+              className={
+                receiptStatusIsError
+                  ? "rounded-xl border border-[var(--color-destructive)] bg-[#FEF2F2] px-4 py-2.5 text-sm font-semibold text-[#991B1B]"
+                  : "rounded-xl border border-[var(--color-success)] bg-[#F0FDF4] px-4 py-2.5 text-sm font-semibold text-[#14532D]"
+              }
             >
               {receiptStatusMessage}
             </p>

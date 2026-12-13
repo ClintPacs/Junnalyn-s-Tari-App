@@ -459,7 +459,7 @@ export function CheckoutForm({
         resetReceiptPreview();
         setReceiptUploadError(
           data?.error ??
-            "Hindi na-upload ang screenshot sa server. Puwedeng ilagay na lang muna ang Reference Number o i-send sa Messenger pagkatapos."
+            "Hindi na-upload ang screenshot sa server. Puwedeng ilagay na lang muna ang Reference Number o i-send sa Facebook pagkatapos."
         );
         return;
       }

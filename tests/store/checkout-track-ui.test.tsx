@@ -992,4 +992,155 @@ describe("Task 4 UI: 3-step LBC CheckoutForm, Canvas PNG OrderConfirmationAction
     });
     expect(screen.queryByText(/Nakahanda ang preview/i)).toBeNull();
   });
+
+  it("shows 'Kasama na / Iu-update pa' (never 'Pa-quote pa') in OrderTracker when shipping_payer is seller_paid_lbc with delivery_fee === null", async () => {
+    const sellerPaidNullFeeDto: TrackedOrderDTO = {
+      order_code: "GG-2612-SL01",
+      buyer_name: "Mang Ramon Cruz",
+      fulfillment_method: "cod",
+      shipping_payer: "seller_paid_lbc",
+      payment_mode: "cod_full",
+      payment_status: "unpaid",
+      status: "confirmed",
+      status_label: "Nakumpirma",
+      payment_status_label: "COD / COP",
+      payment_mode_label: "Buong Cash sa Pag-deliver (LBC COD)",
+      items_subtotal: 1500,
+      deposit_required: null,
+      delivery_fee: null,
+      amount_paid: 0,
+      final_total: 1500,
+      balance_due: 1500,
+      tracking_number: null,
+      seller_note: null,
+      created_at: "2026-12-13T04:00:00Z",
+      updated_at: "2026-12-13T06:00:00Z",
+      items: [
+        {
+          id: "item-1",
+          item_type: "catalog",
+          title_snapshot: 'Ready-Made Tari 3"',
+          unit_price_snapshot: 1500,
+          quantity: 1,
+          custom_specs_json: null,
+          is_for_quote: false,
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify(sellerPaidNullFeeDto), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <OrderTracker initialCode="GG-2612-SL01" settings={DEMO_STORE_SETTINGS} />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Huling 4 na Numero ng Mobile/i), {
+      target: { value: "4567" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Hanapin ang Order/i })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Seller ang nagbayad sa LBC (kasama sa total)")
+      ).toBeTruthy();
+    });
+    expect(screen.getByText(/Kasama na \/ Iu-update pa/i)).toBeTruthy();
+    expect(screen.queryByText("Pa-quote pa")).toBeNull();
+  });
+
+  it("renders high-contrast role='alert' error styling on receipt generation failure and switches back to role='status' on retry success", async () => {
+    const renderReceiptSpy = vi
+      .spyOn(receiptImageModule, "renderOrderReceiptDataUrl")
+      .mockRejectedValueOnce(new Error("Canvas blocked on initial preview"))
+      .mockRejectedValueOnce(new Error("Canvas blocked on first click"))
+      .mockResolvedValueOnce(
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+      );
+    vi.spyOn(receiptImageModule, "downloadOrShareReceiptPng").mockResolvedValue(
+      "downloaded"
+    );
+    vi.spyOn(receiptImageModule, "canShareReceiptFile").mockReturnValue(false);
+
+    window.sessionStorage.setItem(
+      getOrderConfirmationStorageKey("GG-2612-LBC2"),
+      JSON.stringify({
+        order: SAMPLE_SAVED_COP_ORDER,
+        items: SAMPLE_SAVED_ITEMS,
+        storeSettings: DEMO_STORE_SETTINGS,
+        savedAt: "2026-12-13T04:00:00Z",
+      })
+    );
+
+    render(
+      <OrderConfirmationActions
+        orderCode="GG-2612-LBC2"
+        settings={DEMO_STORE_SETTINGS}
+      />
+    );
+
+    await waitFor(() => {
+      expect(renderReceiptSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const saveBtn = screen.getByRole("button", {
+      name: /I-save ang Resibo \(Larawan\)/i,
+    });
+    fireEvent.click(saveBtn);
+
+    const errorAlert = await screen.findByRole("alert");
+    expect(errorAlert.textContent).toMatch(/Hindi ma-generate ang larawan ng resibo/i);
+    expect(errorAlert.className).toContain("border-[var(--color-destructive)]");
+    expect(errorAlert.className).toContain("bg-[#FEF2F2]");
+    expect(errorAlert.className).toContain("text-[#991B1B]");
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Subsequent retry succeeds -> switches back to role="status" with green styling
+    fireEvent.click(saveBtn);
+
+    const successStatus = await screen.findByRole("status");
+    expect(successStatus.textContent).toMatch(/Na-download na ang resibo/i);
+    expect(successStatus.className).toContain("border-[var(--color-success)]");
+    expect(successStatus.className).toContain("bg-[#F0FDF4]");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("renders updated v2 3-category empty cart copy and 'Pagawa ng Tari' CTA in CartDrawer", async () => {
+    window.localStorage.setItem(CART_STORAGE_KEY, "[]");
+
+    function EmptyDrawerHarness() {
+      const { openCart } = useCart();
+      return (
+        <>
+          <button type="button" onClick={openCart}>
+            Buksan Empty Cart
+          </button>
+          <CartDrawer settings={DEMO_STORE_SETTINGS} />
+        </>
+      );
+    }
+
+    render(
+      <CartProvider>
+        <EmptyDrawerHarness />
+      </CartProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Buksan Empty Cart/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          /Pumili ng Pre-Cut Blade, Garol, Tari, o magpagawa ng custom tari \(Finish Garol\)/i
+        )
+      ).toBeTruthy();
+    });
+    expect(screen.getByRole("link", { name: /^Pagawa ng Tari$/i })).toBeTruthy();
+  });
 });

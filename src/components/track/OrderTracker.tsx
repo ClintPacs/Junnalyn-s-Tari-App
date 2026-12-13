@@ -648,7 +648,9 @@ export function OrderTracker({
                   <dd className="text-right font-bold text-[var(--color-foreground)] tabular-nums">
                     {trackedOrder.shipping_payer === "seller_paid_lbc" ? (
                       <span>
-                        {formatPhp(trackedOrder.delivery_fee)}
+                        {trackedOrder.delivery_fee !== null
+                          ? formatPhp(trackedOrder.delivery_fee)
+                          : "Kasama na / Iu-update pa"}
                         <span className="block text-xs font-semibold text-[var(--color-muted-foreground)]">
                           Seller ang nagbayad sa LBC (kasama sa total)
                         </span>

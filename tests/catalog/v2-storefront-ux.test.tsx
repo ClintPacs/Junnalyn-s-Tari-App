@@ -17,6 +17,7 @@ import { StoreFooter } from "@/components/layout/StoreFooter";
 import { StoreShell } from "@/components/layout/StoreShell";
 import { SellerContactButtons } from "@/components/order/SellerContactButtons";
 import { CART_STORAGE_KEY, readCartFromStorage } from "@/lib/cart/storage";
+import * as compressModule from "@/lib/media/compress";
 import {
   DEMO_CUSTOM_TARI_OPTIONS,
   DEMO_PRODUCTS,
@@ -416,5 +417,114 @@ describe("Task 3 v2 Storefront UX: Zero-Scroll Home, Dual-Contact Shell, and 3-S
         .getByRole("link", { name: /Pagawa ng Tari \(Finish Garol\)/i })
         .getAttribute("href")
     ).toBe("/custom-tari");
+  });
+
+  it("blocks Enter/form submission while a sample photo is uploading in CustomTariBuilder and clears stale addedFeedback when inputs change", async () => {
+    vi.spyOn(compressModule, "compressImageFile").mockImplementation(
+      async (file) => file
+    );
+    Object.defineProperty(URL, "createObjectURL", {
+      value: vi.fn(() => "blob:sample-preview"),
+      configurable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: vi.fn(),
+      configurable: true,
+    });
+
+    let resolveUpload!: (response: Response) => void;
+    const fetchMock = vi.fn().mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveUpload = resolve;
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <CartProvider>
+        <CustomTariBuilder
+          settings={DEMO_STORE_SETTINGS}
+          options={DEMO_CUSTOM_TARI_OPTIONS}
+        />
+      </CartProvider>
+    );
+
+    // Move to Step 3
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    expect(screen.getByText(/Hakbang 3 ng 3/i)).toBeTruthy();
+
+    // Start sample photo upload (kept pending)
+    const photoInput = document.getElementById(
+      "custom-tari-photo"
+    ) as HTMLInputElement;
+    fireEvent.change(photoInput, {
+      target: {
+        files: [new File(["sample"], "sample.jpg", { type: "image/jpeg" })],
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Ina-upload ang larawan/i)).toBeTruthy();
+    });
+
+    // Simulate Enter-key form submit while uploadingPhoto is true -> must be blocked
+    const form = document.querySelector("form")!;
+    fireEvent.submit(form);
+    expect(readCartFromStorage(window.localStorage)).toHaveLength(0);
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Resolve upload and submit -> attaches referenceImagePath
+    resolveUpload(
+      new Response(
+        JSON.stringify({ path: "references/2026-12/sample-ok.jpg" }),
+        { status: 201, headers: { "content-type": "application/json" } }
+      )
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Na-upload na at naka-attach sa iyong custom tari/i)
+      ).toBeTruthy();
+    });
+
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      const saved = readCartFromStorage(window.localStorage);
+      expect(saved).toHaveLength(1);
+      if (saved[0]?.itemType === "custom_tari") {
+        expect(saved[0].referenceImagePath).toBe(
+          "references/2026-12/sample-ok.jpg"
+        );
+      }
+    });
+    expect(screen.getByRole("status")).toBeTruthy();
+
+    // Editing quantity clears stale addedFeedback banner
+    fireEvent.click(screen.getByRole("button", { name: "6 piraso" }));
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Re-add then edit notes -> clears addedFeedback
+    fireEvent.submit(form);
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toBeTruthy();
+    });
+    fireEvent.change(
+      screen.getByLabelText(/Karagdagang Detalye \/ Request/i),
+      { target: { value: "Bagong note" } }
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Re-add then toggle quote -> clears addedFeedback
+    fireEvent.submit(form);
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toBeTruthy();
+    });
+    fireEvent.click(
+      screen.getByLabelText(/May espesyal na request — pa-quote muna sa seller/i)
+    );
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

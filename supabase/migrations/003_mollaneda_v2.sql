@@ -139,6 +139,14 @@ create policy "Anon read store_settings safe columns"
 update public.store_settings
 set
   store_name = 'Mollaneda Tari',
+  tagline = case
+    when tagline in (
+      'Matibay na Pre-Cut Garol, Ready-Made, at Custom Tari',
+      'Matibay na Garol at Custom Tari',
+      ''
+    ) then 'Matibay na Pre-Cut Blade, Garol, Tari, at Custom Pagawa'
+    else tagline
+  end,
   logo_path = '/images/mollaneda-tari-logo.jpg',
   messenger_url = 'https://www.facebook.com/lyn.mollaneda.1',
   sms_number = '09325744332',

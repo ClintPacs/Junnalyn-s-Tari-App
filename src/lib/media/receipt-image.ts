@@ -493,6 +493,14 @@ export async function renderOrderReceiptDataUrl(
     valueColWidth,
     FONT_BODY_BOLD
   );
+  const referenceLines = summary.paymentReference
+    ? wrapTextLines(
+        ctx,
+        summary.paymentReference,
+        contentWidth - 220,
+        FONT_BODY_BOLD
+      )
+    : [];
   const lbcFeeLines = wrapTextLines(
     ctx,
     summary.lbcFeeValue,
@@ -529,7 +537,7 @@ export async function renderOrderReceiptDataUrl(
     12 +
     paymentStatusLines.length * 24 +
     12 +
-    (summary.paymentReference ? 34 : 0) +
+    (referenceLines.length > 0 ? referenceLines.length * 24 + 10 : 0) +
     36 +
     lbcFeeLines.length * 23 +
     12 +
@@ -538,7 +546,7 @@ export async function renderOrderReceiptDataUrl(
     52 +
     20;
 
-  const qrBoxHeight = Math.max(204, 128 + trackingUrlLines.length * 20);
+  const qrBoxHeight = Math.max(204, 158 + trackingUrlLines.length * 20);
   const footerHeight = 108;
 
   const totalCardHeight =
@@ -812,10 +820,10 @@ export async function renderOrderReceiptDataUrl(
   drawSummaryRow("Paraan ng Bayad:", paymentModeLines, FONT_BODY_BOLD, "#0C0A09", 24);
   drawSummaryRow("Status ng Bayad:", paymentStatusLines, FONT_BODY_BOLD, "#0C0A09", 24);
 
-  if (summary.paymentReference) {
+  if (referenceLines.length > 0) {
     drawSummaryRow(
       "Reference Number:",
-      [summary.paymentReference],
+      referenceLines,
       FONT_BODY_BOLD,
       "#0C0A09",
       24,

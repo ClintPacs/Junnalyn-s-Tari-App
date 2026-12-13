@@ -87,8 +87,10 @@ function createMockCanvasEnvironment(options: {
   emblemShouldError: boolean;
 }) {
   const drawnTexts: string[] = [];
+  const drawnTextEntries: Array<{ text: string; x: number; y: number }> = [];
   const filledRects: Array<{ x: number; y: number; w: number; h: number }> = [];
   const drawImageCalls: number[] = [];
+  let createdCanvas: HTMLCanvasElement | null = null;
 
   const mockCtx = {
     fillStyle: "",
@@ -116,8 +118,9 @@ function createMockCanvasEnvironment(options: {
     drawImage: vi.fn(() => {
       drawImageCalls.push(1);
     }),
-    fillText: vi.fn((text: string) => {
+    fillText: vi.fn((text: string, x = 0, y = 0) => {
       drawnTexts.push(String(text));
+      drawnTextEntries.push({ text: String(text), x, y });
     }),
     measureText: vi.fn((text: string) => ({
       width: String(text).length * 9,
@@ -131,6 +134,7 @@ function createMockCanvasEnvironment(options: {
       const element = originalCreateElement(tagName, elementOptions);
       if (tagName.toLowerCase() === "canvas") {
         const canvas = element as HTMLCanvasElement;
+        createdCanvas = canvas;
         vi.spyOn(canvas, "getContext").mockImplementation(
           () => mockCtx as unknown as CanvasRenderingContext2D
         );
@@ -172,8 +176,10 @@ function createMockCanvasEnvironment(options: {
 
   return {
     drawnTexts,
+    drawnTextEntries,
     filledRects,
     drawImageCalls,
+    getCanvasHeight: () => createdCanvas?.height ?? 0,
     cleanup: () => {
       createElementSpy.mockRestore();
       vi.stubGlobal("Image", OriginalImage);
@@ -363,6 +369,80 @@ describe("receipt-image.ts (HTML5 Canvas PNG receipt + qrcode)", () => {
     expect(fallbackCanvasEnv.drawnTexts.join("\n")).toContain("GG-2612-COP1");
     expect(fallbackCanvasEnv.drawImageCalls).toHaveLength(0);
     fallbackCanvasEnv.cleanup();
+  });
+
+  it("wraps long payment references and expands QR card height cleanly for 4+ wrapped tracking URL lines without vertical collision", async () => {
+    const shortEnv = createMockCanvasEnvironment({ emblemShouldError: true });
+    await renderOrderReceiptDataUrl({
+      order: SAMPLE_COP_ORDER,
+      items: SAMPLE_CUSTOM_ITEMS,
+      storeSettings: DEMO_STORE_SETTINGS,
+      origin: "https://mollaneda.ph",
+    });
+    const shortHeight = shortEnv.getCanvasHeight();
+    shortEnv.cleanup();
+
+    const longRef =
+      "INSTAPAY-REF-20261213-LONG-BANK-TRANSACTION-CODE-000111222333444555666777888999-EXTRA-VERIFICATION-SEGMENT";
+    const longOrigin =
+      "https://mollaneda-tari-preview-branch-deployment-very-long-subdomain-example-host.vercel.app/storefront/custom-path/nested-segment/region-calabarzon-philippines/v2-order-tracking-portal";
+
+    const longEnv = createMockCanvasEnvironment({ emblemShouldError: true });
+    const dataUrl = await renderOrderReceiptDataUrl({
+      order: {
+        ...SAMPLE_COP_ORDER,
+        payment_reference: longRef,
+      },
+      items: SAMPLE_CUSTOM_ITEMS,
+      storeSettings: DEMO_STORE_SETTINGS,
+      origin: longOrigin,
+    });
+
+    expect(dataUrl.startsWith("data:image/png;base64,")).toBe(true);
+
+    // Canvas grew to accommodate wrapped payment reference lines and 4+ tracking URL lines
+    const longHeight = longEnv.getCanvasHeight();
+    expect(longHeight).toBeGreaterThan(shortHeight + 60);
+
+    // Long payment reference wrapped into multiple drawn chunks and sits above Subtotal row
+    const refLabelIdx = longEnv.drawnTextEntries.findIndex(
+      (entry) => entry.text === "Reference Number:"
+    );
+    const subtotalLabelIdx = longEnv.drawnTextEntries.findIndex(
+      (entry) => entry.text === "Subtotal ng mga Talim:"
+    );
+    expect(refLabelIdx).toBeGreaterThan(-1);
+    expect(subtotalLabelIdx).toBeGreaterThan(refLabelIdx + 2);
+    const refLineEntries = longEnv.drawnTextEntries.slice(
+      refLabelIdx + 1,
+      subtotalLabelIdx
+    );
+    expect(refLineEntries.length).toBeGreaterThanOrEqual(2);
+    expect(refLineEntries.map((e) => e.text).join("")).toBe(longRef);
+    const lastRefLineY = refLineEntries[refLineEntries.length - 1].y;
+    const subtotalY = longEnv.drawnTextEntries[subtotalLabelIdx].y;
+    expect(subtotalY - lastRefLineY).toBeGreaterThanOrEqual(24);
+
+    // Long tracking URL wrapped into 4+ lines and bottom-most line stays comfortably above the footer
+    const trackingLabelIdx = longEnv.drawnTextEntries.findIndex(
+      (entry) => entry.text === "TRACKING LINK:"
+    );
+    const footerTitleIdx = longEnv.drawnTextEntries.findIndex((entry) =>
+      entry.text.includes("Pre-Cut Blade, Garol & Custom Tari")
+    );
+    expect(trackingLabelIdx).toBeGreaterThan(-1);
+    expect(footerTitleIdx).toBeGreaterThan(trackingLabelIdx + 4);
+    const urlLineEntries = longEnv.drawnTextEntries.slice(
+      trackingLabelIdx + 1,
+      footerTitleIdx
+    );
+    expect(urlLineEntries.length).toBeGreaterThanOrEqual(4);
+    const lastUrlLineY = urlLineEntries[urlLineEntries.length - 1].y;
+    // Footer top starts at footerTitleY - 34, and QR box bottom is 22px above footer top
+    const qrBoxBottomY = longEnv.drawnTextEntries[footerTitleIdx].y - 34 - 22;
+    expect(qrBoxBottomY - lastUrlLineY).toBeGreaterThanOrEqual(24);
+
+    longEnv.cleanup();
   });
 
   it("triggers PNG download and supports Web Share API fallback in downloadOrShareReceiptPng", async () => {

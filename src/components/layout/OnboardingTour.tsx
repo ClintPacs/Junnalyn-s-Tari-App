@@ -52,7 +52,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     title: "I-save ang Resibo at I-track ang Order",
     description:
-      "Pagkatapos umorder, pindutin ang I-save ang Resibo bilang Larawan para may kopya sa Gallery mo kasama ang Order Code. Gamitin ang Order Code at huling 4 na numero ng mobile sa I-track ang Order.",
+      "Pagkatapos umorder, pindutin ang I-save ang Resibo (Larawan) para may kopya sa Gallery mo kasama ang Order Code. Gamitin ang Order Code at huling 4 na numero ng mobile sa I-track ang Order.",
     tip: "May 1-tap Facebook, Tawag, at Text (SMS) buttons para sa parehong numero ni Lyn.",
     Icon: ClipboardCheck,
   },
@@ -152,7 +152,7 @@ export function OnboardingTour({
             type="button"
             onClick={handleClose}
             aria-label="Isara ang gabay"
-            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-base font-semibold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-base font-semibold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
           >
             <X className="h-5 w-5" aria-hidden={true} />
             <span>Isara</span>
@@ -167,7 +167,7 @@ export function OnboardingTour({
                 className={`h-2.5 rounded-full transition-colors ${
                   idx <= stepIndex
                     ? "bg-[var(--color-accent)]"
-                    : "bg-[#E7E5E4]"
+                    : "bg-[#EDE5D6]"
                 }`}
               />
             ))}
@@ -214,7 +214,7 @@ export function OnboardingTour({
               type="button"
               onClick={() => setStepIndex((prev) => Math.max(0, prev - 1))}
               disabled={isFirstStep}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-semibold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4] disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-semibold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <ArrowLeft className="h-5 w-5" aria-hidden={true} />
               <span>Bumalik</span>

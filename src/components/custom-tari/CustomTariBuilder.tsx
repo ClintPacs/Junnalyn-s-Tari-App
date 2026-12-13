@@ -216,11 +216,13 @@ export function CustomTariBuilder({
     const clamped = Math.min(1000, Math.max(1, Math.floor(next)));
     setQuantity(clamped);
     setQuantityText(String(clamped));
+    setAddedFeedback(null);
   };
 
   const handleQuantityChange = (raw: string) => {
     const digitsOnly = raw.replace(/\D+/g, "");
     setQuantityText(digitsOnly);
+    setAddedFeedback(null);
     if (!digitsOnly) {
       return;
     }
@@ -295,6 +297,7 @@ export function CustomTariBuilder({
     }
 
     setUploadError(null);
+    setAddedFeedback(null);
 
     const resetSamplePreview = () => {
       setReferenceImagePath(null);
@@ -357,7 +360,7 @@ export function CustomTariBuilder({
         resetSamplePreview();
         setUploadError(
           data?.error ??
-            "Hindi na-upload ang sample photo sa server sa ngayon. Puwede mo pa ring ituloy ang pag-order at i-send sa Messenger pagkatapos."
+            "Hindi na-upload ang sample photo sa server sa ngayon. Puwede mo pa ring ituloy ang pag-order at i-send sa Facebook pagkatapos."
         );
         return;
       }
@@ -366,7 +369,7 @@ export function CustomTariBuilder({
     } catch {
       resetSamplePreview();
       setUploadError(
-        "Nagkaroon ng problema sa pag-upload ng larawan. Puwede mo pa ring ituloy ang pag-order at i-send ang sample photo sa Messenger."
+        "Nagkaroon ng problema sa pag-upload ng larawan. Puwede mo pa ring ituloy ang pag-order at i-send ang sample photo sa Facebook."
       );
     } finally {
       setUploadingPhoto(false);
@@ -382,12 +385,16 @@ export function CustomTariBuilder({
     });
     setReferenceImagePath(null);
     setUploadError(null);
+    setAddedFeedback(null);
   };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (step < 3) {
       handleNextStep();
+      return;
+    }
+    if (uploadingPhoto) {
       return;
     }
 
@@ -474,6 +481,7 @@ export function CustomTariBuilder({
                   type="button"
                   onClick={() => {
                     setFormError(null);
+                    setAddedFeedback(null);
                     setSelectedIds((prev) => ({
                       ...prev,
                       [groupKey]: option.id,
@@ -681,7 +689,10 @@ export function CustomTariBuilder({
                   type="checkbox"
                   checked={effectiveForQuote}
                   disabled={settings.custom_tari_quote_only}
-                  onChange={(event) => setForQuoteToggle(event.target.checked)}
+                  onChange={(event) => {
+                    setForQuoteToggle(event.target.checked);
+                    setAddedFeedback(null);
+                  }}
                   className="mt-1 h-6 w-6 shrink-0 accent-[var(--color-accent)]"
                 />
                 <div className="space-y-1">
@@ -715,7 +726,10 @@ export function CustomTariBuilder({
                   rows={3}
                   maxLength={500}
                   value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
+                  onChange={(event) => {
+                    setNotes(event.target.value);
+                    setAddedFeedback(null);
+                  }}
                   placeholder="Isulat ang iba pang detalye o sukat kung mayroon..."
                   className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5 text-base text-[var(--color-foreground)] placeholder:text-[#78716C]"
                 />
@@ -799,7 +813,7 @@ export function CustomTariBuilder({
                 {uploadError ? (
                   <div
                     role="alert"
-                    className="flex items-start gap-2.5 rounded-xl border border-[var(--color-warning)] bg-[#FFFBEB] p-3.5 text-base font-semibold text-[#92400E]"
+                    className="flex items-start gap-2.5 rounded-xl border border-[var(--color-warning)] bg-[var(--color-gold-soft)] p-3.5 text-base font-semibold text-[#92400E]"
                   >
                     <AlertCircle
                       className="mt-0.5 h-5 w-5 shrink-0"
@@ -943,7 +957,7 @@ export function CustomTariBuilder({
       ) : null}
 
       {/* Pinned Bottom Wizard Navigation & Live Total Bar */}
-      <div className="sticky bottom-20 z-20 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-4 shadow-lg lg:bottom-4">
+      <div className="sticky bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-4 shadow-lg lg:bottom-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-[var(--color-muted-foreground)] tabular-nums">

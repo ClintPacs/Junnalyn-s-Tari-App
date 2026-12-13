@@ -46,7 +46,7 @@ describe("OnboardingTour first-time Tagalog tutorial", () => {
         name: /I-save ang Resibo at I-track ang Order/i,
       })
     ).toBeTruthy();
-    expect(screen.getByText(/I-save ang Resibo bilang Larawan/i)).toBeTruthy();
+    expect(screen.getByText(/I-save ang Resibo \(Larawan\)/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Bumalik/i }));
     expect(screen.getByText("Hakbang 3 ng 4")).toBeTruthy();
