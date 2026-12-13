@@ -6,6 +6,7 @@ import {
   ProductGallery,
   ProductPurchaseBox,
 } from "@/components/catalog/ProductPurchaseBox";
+import { SellerContactButtons } from "@/components/order/SellerContactButtons";
 import { getProductBySlug } from "@/lib/data/catalog";
 import { PRODUCT_CATEGORY_LABELS } from "@/lib/domain/tagalog";
 
@@ -88,6 +89,22 @@ export default async function ProductDetailPage({
                 </p>
               </div>
             ) : null}
+          </section>
+
+          <section className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
+            <h2 className="text-lg font-bold text-[var(--color-foreground)]">
+              May Tanong sa Talim na Ito?
+            </h2>
+            <p className="text-sm text-[var(--color-muted-foreground)]">
+              Direktang kontakin si Lyn / Mollaneda Tari para sa sukat, stock, o
+              LBC padala.
+            </p>
+            <SellerContactButtons
+              messengerUrl={settings.messenger_url}
+              smsNumber={settings.sms_number}
+              smsNumberSecondary={settings.sms_number_secondary}
+              smsMessage={`Magandang araw po, may tanong ako tungkol sa ${product.title}.`}
+            />
           </section>
         </div>
 

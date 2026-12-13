@@ -62,10 +62,25 @@ describe("StoreSidebar and CatalogBrowser category highlight synchronization", (
       name: /^Tari$/i,
     });
 
+    expect(
+      within(sidebarNav).getByRole("link", { name: /^Pagawa ng Tari$/i })
+    ).toBeTruthy();
+
     expect(allNavLink.getAttribute("aria-current")).toBe("page");
     expect(preCutNavLink.getAttribute("aria-current")).toBeNull();
     expect(garolNavLink.getAttribute("aria-current")).toBeNull();
     expect(tariNavLink.getAttribute("aria-current")).toBeNull();
+
+    // Dual contacts & official emblem inside StoreSidebar
+    expect(screen.getByText(/Kontakin si Lyn \/ Mollaneda Tari/i)).toBeTruthy();
+    expect(screen.getByText("0932 574 4332")).toBeTruthy();
+    expect(screen.getByText("0916 298 3019")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /Message sa Facebook/i }).getAttribute("href")
+    ).toBe("https://www.facebook.com/lyn.mollaneda.1");
+    expect(
+      document.querySelector('img[src="/images/mollaneda-tari-logo.jpg"]')
+    ).toBeTruthy();
 
     // Click Pre-Cut Blade tab inside CatalogBrowser; mockReplace does NOT mutate window.location.search synchronously
     fireEvent.click(

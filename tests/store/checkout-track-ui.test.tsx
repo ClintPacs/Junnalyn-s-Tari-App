@@ -644,12 +644,14 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     expect(screen.queryByText(/Nakahanda ang preview/i)).toBeNull();
     unmountCheckout();
 
-    // CustomTariBuilder clears previewUrl on failed upload
+    // CustomTariBuilder clears previewUrl on failed upload (located on Step 3 of 3-step wizard)
     render(
       <CartProvider>
         <CustomTariBuilder settings={DEMO_STORE_SETTINGS} options={[]} />
       </CartProvider>
     );
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
     const sampleInput = document.getElementById(
       "custom-tari-photo"
     ) as HTMLInputElement;

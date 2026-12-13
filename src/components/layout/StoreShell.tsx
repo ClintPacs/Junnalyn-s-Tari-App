@@ -13,6 +13,7 @@ import {
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { useCart } from "@/components/cart/CartProvider";
 import { OnboardingTour } from "@/components/layout/OnboardingTour";
+import { StoreEmblem } from "@/components/layout/StoreEmblem";
 import { StoreFooter } from "@/components/layout/StoreFooter";
 import { StoreSidebar } from "@/components/layout/StoreSidebar";
 import type { PublicStoreSettings } from "@/types/store";
@@ -46,12 +47,12 @@ export function StoreShell({
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card)] px-4 py-3 lg:hidden">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2.5 lg:hidden">
           <button
             type="button"
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(true)}
-            className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-base font-bold text-[var(--color-foreground)]"
+            className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3 text-base font-bold text-[var(--color-foreground)]"
           >
             <Menu className="h-5 w-5" aria-hidden={true} />
             <span>Menu</span>
@@ -59,15 +60,16 @@ export function StoreShell({
 
           <Link
             href="/"
-            className="min-w-0 truncate font-[family-name:var(--font-heading)] text-lg font-bold text-[var(--color-foreground)]"
+            className="flex min-w-0 items-center gap-2 font-[family-name:var(--font-heading)] text-base font-bold text-[var(--color-foreground)] sm:text-lg"
           >
-            {settings.store_name}
+            <StoreEmblem logoPath={settings.logo_path} size="sm" />
+            <span className="truncate">{settings.store_name}</span>
           </Link>
 
           <button
             type="button"
             onClick={openCart}
-            className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-3.5 text-base font-bold text-[var(--color-on-primary)]"
+            className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-3 text-base font-bold text-[var(--color-on-primary)]"
           >
             <ShoppingCart className="h-5 w-5" aria-hidden={true} />
             <span>Cart</span>
@@ -77,7 +79,7 @@ export function StoreShell({
           </button>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:pb-10">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:pb-10">
           {children}
         </main>
 

@@ -19,6 +19,8 @@ export const ACTIVE_CUSTOM_TARI_GROUPS = [
 
 export const FIXED_CUSTOM_TARI_FINISH = "Finish Garol";
 
+export const DEFAULT_STORE_LOGO_PATH = "/images/mollaneda-tari-logo.jpg";
+
 export interface CatalogFilters {
   category?: CatalogCategoryFilter;
   finishStage?: string;

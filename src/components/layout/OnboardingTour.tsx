@@ -29,31 +29,31 @@ interface TourStep {
 
 const TOUR_STEPS: TourStep[] = [
   {
-    title: "Pumili ng Talim (Pre-Cut / Garol at Ready-Made Tari)",
+    title: "Pumili ng Pre-Cut Blade, Garol, at Tari",
     description:
-      "Tingnan ang lahat ng available na rough garol, semi-finish garol, at tapos nang tari. Puwede mong gamitin ang mga filter para sa stage, klase ng bakal, ring setup, at May Stock Lang.",
+      "Pindutin ang tab ng Pre-Cut Blade, Garol, o Tari sa itaas para makita agad ang mga talim. Pindutin ang Filter button kung gusto mong salain ayon sa stage, bakal, ring setup, o May Stock Lang.",
     tip: "Pareho ang presyo bawat piraso kahit umorder ng 6, 12, o maramihan.",
     Icon: Layers,
   },
   {
-    title: "Pagawa ng Custom Tari",
+    title: "Pagawa ng Tari (Laging Finish Garol)",
     description:
-      "Kung gusto mong pumili ng sariling kurba, haba, bakal, ring, at finish, pumunta sa Pagawa ng Custom Tari. Puwede ka ring mag-upload ng sample photo o pumili ng Pa-quote muna para sa espesyal na request.",
-    tip: "Makikita agad ang tinantyang araw ng paggawa at presyo habang pumipili.",
+      "Para sa sariling sukat, buksan ang Pagawa ng Tari — 3 madaling hakbang lang (Kurba at Haba, Bakal at Ring, Dami at Detalye). Lahat ng pagawa ng tari ay laging Finish Garol na.",
+    tip: "Puwedeng mag-upload ng sample photo o pumili ng Pa-quote muna para sa espesyal na request.",
     Icon: Hammer,
   },
   {
-    title: "Madaling Pag-order (COD, Pickup, o QR)",
+    title: "LBC COD, LBC Cash on Pickup, o QR",
     description:
-      "Hindi na kailangang gumawa ng account o mag-login. Piliin lang ang Cash on Delivery (LBC / Padala), Cash on Pickup, o Bank / E-Wallet QR payment pagdating sa Checkout.",
-    tip: "Puwede ang partial QR downpayment o buong bayad depende sa iyong order.",
+      "Walang account o login na kailangan. Sa Checkout, piliin lang ang LBC Cash on Delivery (door-to-door), LBC Cash on Pickup (kukunin sa napiling LBC Branch), o Bank / E-Wallet QR payment.",
+    tip: "Puwede ang partial QR downpayment + balanse sa LBC, o buong bayad.",
     Icon: Wallet,
   },
   {
-    title: "I-track ang Iyong Order",
+    title: "I-save ang Resibo at I-track ang Order",
     description:
-      "Pagkatapos umorder, makakakuha ka ng Order Code (hal. GG-2612-0042). Gamitin ito at ang huling 4 na numero ng iyong mobile sa I-track ang Order para makita ang status, LBC tracking, at balanse.",
-    tip: "May mga 1-tap Messenger at SMS button din kung kailangan mong magtanong sa seller.",
+      "Pagkatapos umorder, pindutin ang I-save ang Resibo bilang Larawan para may kopya sa Gallery mo kasama ang Order Code. Gamitin ang Order Code at huling 4 na numero ng mobile sa I-track ang Order.",
+    tip: "May 1-tap Facebook, Tawag, at Text (SMS) buttons para sa parehong numero ni Lyn.",
     Icon: ClipboardCheck,
   },
 ];

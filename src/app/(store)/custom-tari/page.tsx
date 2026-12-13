@@ -1,18 +1,17 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, MessageCircle, Phone } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { CustomTariBuilder } from "@/components/custom-tari/CustomTariBuilder";
+import { SellerContactButtons } from "@/components/order/SellerContactButtons";
 import { getPublicStoreData } from "@/lib/data/catalog";
-import { normalizePhPhone } from "@/lib/domain/phone";
 
 export const dynamic = "force-dynamic";
 
 export default async function CustomTariPage() {
   const { settings, customTariOptions } = await getPublicStoreData();
-  const normalizedPhone = normalizePhPhone(settings.sms_number);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <Link
           href="/"
@@ -24,44 +23,37 @@ export default async function CustomTariPage() {
       </div>
 
       {!settings.custom_tari_enabled ? (
-        <section className="rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-6 sm:p-8">
-          <h1 className="text-2xl font-bold text-[var(--color-foreground)]">
-            Pansamantalang Sarado ang Custom Tari
-          </h1>
-          <p className="mt-2 max-w-xl text-[17px] leading-relaxed text-[var(--color-muted-foreground)]">
-            Pansamantalang hindi tumatanggap ng bagong custom pagawa ng tari
-            ngayon. Puwede kang pumili ng mga ready-made at pre-cut garol sa
-            tindahan, o mag-message nang direkta sa seller.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
+        <section className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-6 sm:p-8">
+          <div>
+            <h1 className="text-2xl font-bold text-[var(--color-foreground)]">
+              Pansamantalang Sarado ang Pagawa ng Tari
+            </h1>
+            <p className="mt-2 max-w-xl text-[17px] leading-relaxed text-[var(--color-muted-foreground)]">
+              Pansamantalang hindi tumatanggap ng bagong custom pagawa ng tari
+              ngayon. Puwede kang pumili ng mga Pre-Cut Blade, Garol, at Tari sa
+              tindahan, o mag-message at tumawag nang direkta sa seller.
+            </p>
+          </div>
+
+          <div>
             <Link
               href="/"
               className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[var(--color-primary)] px-5 text-base font-bold text-[var(--color-on-primary)]"
             >
               Tingnan ang mga Talim
             </Link>
-            {settings.messenger_url ? (
-              <a
-                href={settings.messenger_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)]"
-              >
-                <MessageCircle className="h-5 w-5" aria-hidden={true} />
-                <span>Mag-message sa Messenger</span>
-              </a>
-            ) : null}
-            {normalizedPhone ? (
-              <a
-                href={normalizedPhone.buildSmsHref(
-                  "Magandang araw po, magtatanong ako tungkol sa custom tari."
-                )}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)]"
-              >
-                <Phone className="h-5 w-5" aria-hidden={true} />
-                <span>Mag-text ({normalizedPhone.normalized})</span>
-              </a>
-            ) : null}
+          </div>
+
+          <div className="space-y-3 border-t border-[var(--color-border)] pt-5">
+            <p className="text-base font-bold text-[var(--color-foreground)]">
+              Kontakin si Lyn / Mollaneda Tari
+            </p>
+            <SellerContactButtons
+              messengerUrl={settings.messenger_url}
+              smsNumber={settings.sms_number}
+              smsNumberSecondary={settings.sms_number_secondary}
+              smsMessage="Magandang araw po, magtatanong ako tungkol sa pagawa ng tari."
+            />
           </div>
         </section>
       ) : (

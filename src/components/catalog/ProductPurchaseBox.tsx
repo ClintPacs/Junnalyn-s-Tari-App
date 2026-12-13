@@ -310,7 +310,7 @@ export function ProductPurchaseBox({
         <button
           type="button"
           onClick={handleAdd}
-          className="inline-flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-[var(--color-primary)] px-6 text-lg font-bold text-[var(--color-on-primary)] transition-colors hover:bg-[#292524]"
+          className="inline-flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-[var(--color-accent)] px-6 text-lg font-bold text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)]"
         >
           <ShoppingCart className="h-5 w-5" aria-hidden={true} />
           <span>Idagdag sa Cart</span>
@@ -330,7 +330,7 @@ export function ProductPurchaseBox({
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-card)] px-5 text-base font-bold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-muted)]"
             >
               <Hammer className="h-5 w-5" aria-hidden={true} />
-              <span>Magpagawa ng Custom Tari</span>
+              <span>Pagawa ng Tari (Finish Garol)</span>
             </Link>
           ) : null}
         </div>

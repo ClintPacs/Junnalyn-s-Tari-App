@@ -8,19 +8,15 @@ import {
   Hammer,
   HelpCircle,
   Layers,
-  MessageCircle,
   PackageSearch,
-  Phone,
   ShoppingCart,
   Store,
   X,
 } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
-import {
-  getPublicAssetUrl,
-  STORE_CATEGORY_CHANGE_EVENT,
-} from "@/lib/data/catalog-utils";
-import { normalizePhPhone } from "@/lib/domain/phone";
+import { StoreEmblem } from "@/components/layout/StoreEmblem";
+import { SellerContactButtons } from "@/components/order/SellerContactButtons";
+import { STORE_CATEGORY_CHANGE_EVENT } from "@/lib/data/catalog-utils";
 import type { PublicStoreSettings } from "@/types/store";
 
 export interface StoreSidebarProps {
@@ -28,47 +24,6 @@ export interface StoreSidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onOpenTour: () => void;
-}
-
-function ShopCrest({ logoPath }: { logoPath?: string | null }) {
-  const logoUrl = logoPath ? getPublicAssetUrl(logoPath) : "";
-  if (logoUrl) {
-    return (
-      <img
-        src={logoUrl}
-        alt=""
-        aria-hidden="true"
-        className="h-12 w-12 shrink-0 rounded-xl border-2 border-[var(--color-accent)] bg-white object-cover"
-      />
-    );
-  }
-
-  return (
-    <div
-      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-      aria-hidden="true"
-    >
-      <svg
-        width="28"
-        height="28"
-        viewBox="0 0 192 192"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <circle cx="62" cy="126" r="18" stroke="#A16207" strokeWidth="10" />
-        <path
-          d="M74 114C95 94 116 68 142 44C138 78 122 106 86 128L74 114Z"
-          fill="#FAFAF9"
-        />
-        <path
-          d="M98 100L142 44"
-          stroke="#A16207"
-          strokeWidth="6"
-          strokeLinecap="round"
-        />
-      </svg>
-    </div>
-  );
 }
 
 interface SidebarContentProps {
@@ -92,8 +47,6 @@ function SidebarContent({
   onOpenCart,
   onOpenTour,
 }: SidebarContentProps) {
-  const normalizedPhone = normalizePhPhone(settings.sms_number);
-
   const navLinkClass = (active: boolean, highlight = false) => {
     if (active) {
       return "flex min-h-[48px] items-center justify-between gap-3 rounded-xl bg-[var(--color-primary)] px-4 py-3 text-base font-bold text-[var(--color-on-primary)] transition-colors";
@@ -113,9 +66,9 @@ function SidebarContent({
             onSelectCategory("all");
             onNavigate?.();
           }}
-          className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3.5 transition-colors hover:bg-[#E7E5E4]"
+          className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3.5 transition-colors hover:bg-[#EDE5D6]"
         >
-          <ShopCrest logoPath={settings.logo_path} />
+          <StoreEmblem logoPath={settings.logo_path} size="md" />
           <div className="min-w-0">
             <p className="font-[family-name:var(--font-heading)] text-lg font-bold leading-snug text-[var(--color-foreground)]">
               {settings.store_name}
@@ -126,7 +79,7 @@ function SidebarContent({
           </div>
         </Link>
 
-        <nav aria-label="Pangunahing Menu" className="space-y-3">
+        <nav aria-label="Pangunahing Menu" className="space-y-2.5">
           <Link
             href="/"
             aria-current={
@@ -212,7 +165,7 @@ function SidebarContent({
             >
               <span className="flex items-center gap-3">
                 <Hammer className="h-5 w-5 shrink-0" aria-hidden={true} />
-                <span>Pagawa ng Custom Tari</span>
+                <span>Pagawa ng Tari</span>
               </span>
             </Link>
           ) : null}
@@ -253,7 +206,7 @@ function SidebarContent({
             onNavigate?.();
             onOpenTour();
           }}
-          className="flex min-h-[48px] w-full items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 py-3 text-left text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+          className="flex min-h-[48px] w-full items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 py-3 text-left text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
         >
           <HelpCircle
             className="h-5 w-5 shrink-0 text-[var(--color-accent)]"
@@ -263,42 +216,27 @@ function SidebarContent({
         </button>
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-muted)] p-4">
+      <section
+        aria-label="Kontakin si Lyn / Mollaneda Tari"
+        className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-muted)] p-4"
+      >
         <div>
           <p className="text-base font-bold text-[var(--color-foreground)]">
-            Kailangan ng Tulong?
+            Kontakin si Lyn / Mollaneda Tari
           </p>
           <p className="text-sm text-[var(--color-muted-foreground)]">
-            Direktang makipag-usap sa pandayan o magpadala ng tanong.
+            Direktang tumawag, mag-text, o mag-message sa Facebook.
           </p>
         </div>
 
-        <div className="flex flex-col gap-3">
-          {settings.messenger_url ? (
-            <a
-              href={settings.messenger_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3.5 text-sm font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
-            >
-              <MessageCircle className="h-5 w-5 shrink-0" aria-hidden={true} />
-              <span>Mag-message sa Messenger</span>
-            </a>
-          ) : null}
-
-          {normalizedPhone ? (
-            <a
-              href={normalizedPhone.buildSmsHref(
-                "Magandang araw po, may tanong ako tungkol sa talim/tari."
-              )}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3.5 text-sm font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
-            >
-              <Phone className="h-5 w-5 shrink-0" aria-hidden={true} />
-              <span>Mag-text ({normalizedPhone.normalized})</span>
-            </a>
-          ) : null}
-        </div>
-      </div>
+        <SellerContactButtons
+          messengerUrl={settings.messenger_url}
+          smsNumber={settings.sms_number}
+          smsNumberSecondary={settings.sms_number_secondary}
+          smsMessage="Magandang araw po, may tanong ako tungkol sa talim/tari."
+          layout="stack"
+        />
+      </section>
     </div>
   );
 }
