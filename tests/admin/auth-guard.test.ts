@@ -400,10 +400,18 @@ describe("AdminLayout isolation, AdminNav, and AdminLoginForm UI", () => {
 
     expect(screen.getByText("Orders Queue Body")).toBeTruthy();
     expect(screen.getByText("owner@shop.ph")).toBeTruthy();
+    expect(screen.queryAllByText(/Admin Pandayan/i)).toHaveLength(0);
+    expect(screen.getAllByText(/Mollaneda Tari/i).length).toBeGreaterThanOrEqual(
+      1
+    );
 
     const sidebar = screen.getByRole("complementary", {
       name: "Sidebar ng Admin",
     });
+    const sidebarLogo = sidebar.querySelector(
+      'img[src="/images/mollaneda-tari-logo.jpg"]'
+    );
+    expect(sidebarLogo).toBeTruthy();
     expect(within(sidebar).getByRole("link", { name: /Mga Order/i }).getAttribute("href")).toBe("/admin/orders");
     expect(within(sidebar).getByRole("link", { name: /Mga Produkto/i }).getAttribute("href")).toBe("/admin/products");
     expect(within(sidebar).getByRole("link", { name: /Custom Tari/i }).getAttribute("href")).toBe("/admin/custom-tari");
@@ -446,6 +454,12 @@ describe("AdminLayout isolation, AdminNav, and AdminLoginForm UI", () => {
     expect(
       screen.getByText(/Walang pahintulot ang account na ito sa Admin/i)
     ).toBeTruthy();
+    expect(screen.queryByText(/Gaff & Garol Store/i)).toBeNull();
+    expect(screen.getByText(/Mollaneda Tari/i)).toBeTruthy();
+    const loginLogo = document.querySelector(
+      'img[src="/images/mollaneda-tari-logo.jpg"]'
+    );
+    expect(loginLogo).toBeTruthy();
     expect(screen.queryByText(/Sign up|Mag-register|Gumawa ng Account/i)).toBeNull();
 
     const emailInput = screen.getByLabelText(/Email ng Admin/i);

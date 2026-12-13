@@ -10,11 +10,11 @@ import {
   Menu,
   Package,
   Settings,
-  ShieldCheck,
   Store,
   X,
   type LucideIcon,
 } from "lucide-react";
+import { StoreEmblem } from "@/components/layout/StoreEmblem";
 
 interface AdminNavItem {
   href: string;
@@ -31,17 +31,6 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 
 function isNavActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-function AdminCrest() {
-  return (
-    <div
-      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-      aria-hidden="true"
-    >
-      <ShieldCheck className="h-6 w-6 text-[#FDE68A]" />
-    </div>
-  );
 }
 
 function AdminSidebarContent({
@@ -68,12 +57,15 @@ function AdminSidebarContent({
         <Link
           href="/admin/orders"
           onClick={onNavigate}
-          className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3.5 transition-colors hover:bg-[#E7E5E4]"
+          className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3.5 transition-colors hover:bg-[#EDE5D6]"
         >
-          <AdminCrest />
+          <StoreEmblem alt="Mollaneda Tari emblem" size="md" />
           <div className="min-w-0">
             <p className="font-[family-name:var(--font-heading)] text-lg font-bold leading-snug text-[var(--color-foreground)]">
-              Admin Pandayan
+              Mollaneda Tari
+            </p>
+            <p className="text-xs font-bold uppercase tracking-wide text-[var(--color-accent)]">
+              Admin Workspace
             </p>
             <p className="mt-0.5 truncate text-sm font-medium text-[var(--color-muted-foreground)]">
               {adminEmail || "May-ari ng Tindahan"}
@@ -105,7 +97,7 @@ function AdminSidebarContent({
         <Link
           href="/"
           onClick={onNavigate}
-          className="flex min-h-[48px] items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 py-3 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+          className="flex min-h-[48px] items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 py-3 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
         >
           <Store
             className="h-5 w-5 shrink-0 text-[var(--color-accent)]"
@@ -234,9 +226,10 @@ export function AdminNav({
 
           <Link
             href="/admin/orders"
-            className="min-w-0 truncate font-[family-name:var(--font-heading)] text-lg font-bold text-[var(--color-foreground)]"
+            className="flex min-w-0 items-center gap-2 font-[family-name:var(--font-heading)] text-base font-bold text-[var(--color-foreground)] sm:text-lg"
           >
-            Admin Pandayan
+            <StoreEmblem size="sm" />
+            <span className="truncate">Admin — Mollaneda Tari</span>
           </Link>
 
           <Link

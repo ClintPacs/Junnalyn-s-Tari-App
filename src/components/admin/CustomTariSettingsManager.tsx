@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Award,
   CheckCircle2,
   Edit3,
   Hammer,
@@ -22,12 +23,23 @@ import {
   customTariOptionPatchSchema,
   customTariSettingsSchema,
 } from "@/lib/admin/catalog-schemas";
+import {
+  ACTIVE_CUSTOM_TARI_GROUPS,
+  FIXED_CUSTOM_TARI_FINISH,
+} from "@/lib/data/catalog-utils";
 import { formatPhp } from "@/lib/domain/tagalog";
 import type {
-  CustomTariGroupKey,
   CustomTariOption,
   StoreSettings,
 } from "@/types/store";
+
+type ActiveCustomTariGroupKey = (typeof ACTIVE_CUSTOM_TARI_GROUPS)[number];
+
+const ACTIVE_CUSTOM_TARI_GROUP_TABS = CUSTOM_TARI_GROUP_LABELS.filter(
+  (group): group is (typeof CUSTOM_TARI_GROUP_LABELS)[number] & {
+    key: ActiveCustomTariGroupKey;
+  } => (ACTIVE_CUSTOM_TARI_GROUPS as readonly string[]).includes(group.key)
+);
 
 export function CustomTariSettingsManager({
   initialSettings,
@@ -68,7 +80,8 @@ export function CustomTariSettingsManager({
   const [settingsSuccess, setSettingsSuccess] = useState<string | null>(null);
 
   // Options tabs & CRUD state
-  const [activeGroup, setActiveGroup] = useState<CustomTariGroupKey>("curve");
+  const [activeGroup, setActiveGroup] =
+    useState<ActiveCustomTariGroupKey>("curve");
   const [newLabel, setNewLabel] = useState("");
   const [newPriceDelta, setNewPriceDelta] = useState("0");
   const [newSortOrder, setNewSortOrder] = useState("1");
@@ -382,8 +395,8 @@ export function CustomTariSettingsManager({
   }
 
   const currentGroupMeta =
-    CUSTOM_TARI_GROUP_LABELS.find((g) => g.key === activeGroup) ??
-    CUSTOM_TARI_GROUP_LABELS[0];
+    ACTIVE_CUSTOM_TARI_GROUP_TABS.find((g) => g.key === activeGroup) ??
+    ACTIVE_CUSTOM_TARI_GROUP_TABS[0];
 
   return (
     <div className="space-y-6">
@@ -494,7 +507,7 @@ export function CustomTariSettingsManager({
                 setSettingsError(null);
                 setSettingsSuccess(null);
               }}
-              className="mt-1 h-5 w-5 shrink-0 accent-[#A16207]"
+              className="mt-1 h-5 w-5 shrink-0 accent-[#B45309]"
             />
             <span className="text-base font-bold text-[var(--color-foreground)]">
               Global &ldquo;Pa-quote Lang&rdquo; Mode
@@ -533,7 +546,7 @@ export function CustomTariSettingsManager({
               I-enable ang Partial QR Downpayment Option
               <span className="block text-sm font-normal text-[var(--color-muted-foreground)]">
                 Makikita ng buyer ang opsyon na magbayad muna ng downpayment via
-                GCash/Maya/Bank QR at ang balanse sa COD o Pickup.
+                GCash/Maya/Bank QR at ang balanse sa LBC COD o LBC Cash on Pickup (COP).
               </span>
             </span>
           </label>
@@ -547,7 +560,7 @@ export function CustomTariSettingsManager({
                 setSettingsError(null);
                 setSettingsSuccess(null);
               }}
-              className="mt-1 h-5 w-5 shrink-0 accent-[#A16207]"
+              className="mt-1 h-5 w-5 shrink-0 accent-[#B45309]"
             />
             <span className="text-base font-bold text-[var(--color-foreground)]">
               I-require ang Downpayment sa Fixed-Price Custom Tari
@@ -584,7 +597,7 @@ export function CustomTariSettingsManager({
             />
           </div>
 
-          <div className="rounded-xl border border-[var(--color-accent)] bg-[#FFFBEB] p-4 text-base text-[#78350F]">
+          <div className="rounded-xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-4 text-base text-[#78350F]">
             <p className="font-bold">Live na Halimbawa para sa Buyer:</p>
             <p className="mt-1 tabular-nums">
               Sa custom tari na nagkakahalaga ng{" "}
@@ -594,7 +607,7 @@ export function CustomTariSettingsManager({
               <strong>{formatPhp(liveDepositExample.depositAmount)}</strong> via
               QR ngayon, at{" "}
               <strong>{formatPhp(liveDepositExample.balanceAmount)}</strong> na
-              lang ang natitirang balanse sa COD o Pickup.
+              lang ang natitirang balanse sa LBC COD o LBC Cash on Pickup (COP).
             </p>
           </div>
 
@@ -615,7 +628,7 @@ export function CustomTariSettingsManager({
         </section>
       </form>
 
-      {/* Card 3: Option Lists for 5 Groups */}
+      {/* Card 3: Option Lists for 4 Active Groups (Finish locked to Finish Garol) */}
       <section className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
         <div className="space-y-1 border-b border-[var(--color-border)] pb-3">
           <h2 className="font-[family-name:var(--font-heading)] text-xl font-bold text-[var(--color-foreground)]">
@@ -627,13 +640,33 @@ export function CustomTariSettingsManager({
           </p>
         </div>
 
-        {/* 5 Group Tabs */}
+        <div
+          role="note"
+          className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-4 text-[#78350F]"
+        >
+          <Award
+            className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-gold)]"
+            aria-hidden={true}
+          />
+          <div className="space-y-0.5 text-base">
+            <p className="font-bold">
+              Lahat ng Pagawa ng Tari ay laging {FIXED_CUSTOM_TARI_FINISH}
+            </p>
+            <p className="text-sm font-medium">
+              Naka-lock na ang finish stage sa {FIXED_CUSTOM_TARI_FINISH} kaya
+              hindi na ito ine-edit o pinipili ng buyer. Apat na aktibong grupo
+              lamang ang pinapamahalaan dito.
+            </p>
+          </div>
+        </div>
+
+        {/* 4 Active Group Tabs */}
         <div
           className="flex flex-wrap gap-3"
           role="tablist"
           aria-label="Grupo ng Custom Tari Options"
         >
-          {CUSTOM_TARI_GROUP_LABELS.map((group) => {
+          {ACTIVE_CUSTOM_TARI_GROUP_TABS.map((group) => {
             const active = activeGroup === group.key;
             const count = options.filter(
               (o) => o.group_key === group.key
@@ -654,7 +687,7 @@ export function CustomTariSettingsManager({
                 className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl border px-4 text-base font-bold transition-colors ${
                   active
                     ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                    : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                    : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
                 }`}
               >
                 <span>{group.label}</span>

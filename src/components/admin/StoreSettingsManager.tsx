@@ -21,6 +21,7 @@ import {
   AdminUnconfiguredBanner,
 } from "@/components/admin/AdminStatusFeedback";
 import { uploadAdminPublicImage } from "@/components/admin/admin-upload-client";
+import { StoreEmblem } from "@/components/layout/StoreEmblem";
 import {
   paymentQrMutationSchema,
   paymentQrPatchSchema,
@@ -459,14 +460,15 @@ export function StoreSettingsManager({
           </h1>
         </div>
         <p className="text-base text-[var(--color-muted-foreground)]">
-          I-update ang pangalan ng tindahan, Messenger/SMS, email alerts, pickup
-          address, at mga GCash / Maya / Bank QR code.
+          I-update ang pangalan ng tindahan, mga mobile number at Facebook link,
+          email alerts, mga paalala sa LBC COD / COP, at mga GCash / Maya / Bank
+          QR code.
         </p>
       </header>
 
       {!supabaseConfigured ? <AdminUnconfiguredBanner /> : null}
 
-      {/* Store Info + Contact/Alerts + Pickup/LBC Form */}
+      {/* Store Info + Contact/Alerts + LBC COP/Shipping Note Form */}
       <form onSubmit={handleSaveSettings} noValidate className="space-y-6">
         {/* Card 1: Store Info */}
         <section className="space-y-4 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
@@ -528,17 +530,16 @@ export function StoreSettingsManager({
               Logo ng Tindahan (Optional)
             </p>
             <div className="flex flex-wrap items-center gap-4">
-              {logoPath ? (
-                <img
-                  src={getPublicAssetUrl(logoPath)}
-                  alt="Logo ng tindahan"
-                  className="h-16 w-16 rounded-xl border-2 border-[var(--color-accent)] bg-white object-cover"
-                />
-              ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-dashed border-[var(--color-border)] bg-[var(--color-card)] text-xs font-bold text-[var(--color-muted-foreground)]">
-                  Default
-                </div>
-              )}
+              <StoreEmblem
+                logoPath={logoPath}
+                alt="Logo ng tindahan"
+                size="lg"
+              />
+              {!logoPath ? (
+                <span className="text-sm font-semibold text-[var(--color-muted-foreground)]">
+                  Default: Mollaneda Tari Emblem
+                </span>
+              ) : null}
 
               <div className="flex flex-wrap gap-3">
                 <label
@@ -614,31 +615,10 @@ export function StoreSettingsManager({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label
-                htmlFor="settings-messenger-url"
-                className="block text-base font-bold text-[var(--color-foreground)]"
-              >
-                Facebook Messenger Link
-              </label>
-              <input
-                id="settings-messenger-url"
-                type="url"
-                value={messengerUrl}
-                onChange={(event) => {
-                  setMessengerUrl(event.target.value);
-                  setSettingsError(null);
-                  setSettingsSuccess(null);
-                }}
-                placeholder="https://m.me/pandayanngtari"
-                className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base text-[var(--color-foreground)]"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
                 htmlFor="settings-sms-number"
                 className="block text-base font-bold text-[var(--color-foreground)]"
               >
-                Mobile Number para sa SMS / Tawag
+                Pangunahing Mobile Number (SMS / Tawag)
               </label>
               <input
                 id="settings-sms-number"
@@ -649,39 +629,87 @@ export function StoreSettingsManager({
                   setSettingsError(null);
                   setSettingsSuccess(null);
                 }}
-                placeholder="09171234567"
+                placeholder="0932 574 4332"
+                className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base font-bold text-[var(--color-foreground)] tabular-nums"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="settings-sms-number-secondary"
+                className="block text-base font-bold text-[var(--color-foreground)]"
+              >
+                Pangalawang Mobile Number (Optional — SMS / Tawag)
+              </label>
+              <input
+                id="settings-sms-number-secondary"
+                type="tel"
+                value={smsNumberSecondary}
+                onChange={(event) => {
+                  setSmsNumberSecondary(event.target.value);
+                  setSettingsError(null);
+                  setSettingsSuccess(null);
+                }}
+                placeholder="0916 298 3019"
                 className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base font-bold text-[var(--color-foreground)] tabular-nums"
               />
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="settings-owner-alert-email"
-              className="block text-base font-bold text-[var(--color-foreground)]"
-            >
-              Email para sa Order Alerts (Optional)
-            </label>
-            <p className="text-sm text-[var(--color-muted-foreground)]">
-              Kapag may bagong order, dito magpapadala ng alert via Resend
-              (gagamitin ang <code>OWNER_ALERT_EMAIL</code> kung blangko).
-            </p>
-            <input
-              id="settings-owner-alert-email"
-              type="email"
-              value={ownerAlertEmail}
-              onChange={(event) => {
-                setOwnerAlertEmail(event.target.value);
-                setSettingsError(null);
-                setSettingsSuccess(null);
-              }}
-              placeholder="owner@example.com"
-              className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base text-[var(--color-foreground)]"
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="settings-messenger-url"
+                className="block text-base font-bold text-[var(--color-foreground)]"
+              >
+                Facebook Page / Profile Link
+              </label>
+              <input
+                id="settings-messenger-url"
+                type="url"
+                value={messengerUrl}
+                onChange={(event) => {
+                  setMessengerUrl(event.target.value);
+                  setSettingsError(null);
+                  setSettingsSuccess(null);
+                }}
+                placeholder="https://www.facebook.com/lyn.mollaneda.1"
+                className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base text-[var(--color-foreground)]"
+              />
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                Ilagay ang link ng Facebook Page o Profile (hal.{" "}
+                <code>https://www.facebook.com/lyn.mollaneda.1</code>).
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="settings-owner-alert-email"
+                className="block text-base font-bold text-[var(--color-foreground)]"
+              >
+                Email para sa Order Alerts (Optional)
+              </label>
+              <input
+                id="settings-owner-alert-email"
+                type="email"
+                value={ownerAlertEmail}
+                onChange={(event) => {
+                  setOwnerAlertEmail(event.target.value);
+                  setSettingsError(null);
+                  setSettingsSuccess(null);
+                }}
+                placeholder="owner@example.com"
+                className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base text-[var(--color-foreground)]"
+              />
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                Kapag may bagong order, dito magpapadala ng alert via Resend
+                (gagamitin ang <code>OWNER_ALERT_EMAIL</code> kung blangko).
+              </p>
+            </div>
           </div>
         </section>
 
-        {/* Card 3: Pickup & LBC Checkout Note */}
+        {/* Card 3: LBC Cash on Pickup (COP) & Checkout Shipping Note */}
         <section className="space-y-4 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
           <div className="flex items-center gap-2.5 border-b border-[var(--color-border)] pb-3">
             <MapPin
@@ -689,7 +717,7 @@ export function StoreSettingsManager({
               aria-hidden={true}
             />
             <h2 className="font-[family-name:var(--font-heading)] text-xl font-bold text-[var(--color-foreground)]">
-              Pickup Address at LBC Checkout Note
+              LBC Cash on Pickup (COP) at Oras ng Tindahan
             </h2>
           </div>
 
@@ -699,7 +727,7 @@ export function StoreSettingsManager({
                 htmlFor="settings-pickup-address"
                 className="block text-base font-bold text-[var(--color-foreground)]"
               >
-                Pickup Address
+                Lokasyon ng Tindahan / Pinanggalingan (Optional)
               </label>
               <input
                 id="settings-pickup-address"
@@ -710,7 +738,7 @@ export function StoreSettingsManager({
                   setSettingsError(null);
                   setSettingsSuccess(null);
                 }}
-                placeholder="Hal. San Pablo City, Laguna"
+                placeholder="Hal. Davao City (Ipinapakita sa footer kung may laman)"
                 className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base text-[var(--color-foreground)]"
               />
             </div>
@@ -720,7 +748,7 @@ export function StoreSettingsManager({
                 htmlFor="settings-pickup-hours"
                 className="block text-base font-bold text-[var(--color-foreground)]"
               >
-                Oras ng Pickup
+                Oras ng Pagsagot / Operasyon
               </label>
               <input
                 id="settings-pickup-hours"
@@ -742,7 +770,7 @@ export function StoreSettingsManager({
               htmlFor="settings-pickup-instructions"
               className="block text-base font-bold text-[var(--color-foreground)]"
             >
-              Mga Tagubilin sa Pickup (Pickup Instructions)
+              Mga Tagubilin sa LBC Cash on Pickup (COP)
             </label>
             <textarea
               id="settings-pickup-instructions"
@@ -753,6 +781,7 @@ export function StoreSettingsManager({
                 setSettingsError(null);
                 setSettingsSuccess(null);
               }}
+              placeholder="Para sa LBC Cash on Pickup (COP), ilagay ang eksaktong LBC Branch na malapit sa iyo."
               className="w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-3.5 text-base text-[var(--color-foreground)]"
             />
           </div>
@@ -762,7 +791,7 @@ export function StoreSettingsManager({
               htmlFor="settings-lbc-checkout-note"
               className="block text-base font-bold text-[var(--color-foreground)]"
             >
-              Paalala sa LBC / COD Shipping sa Checkout
+              Paalala sa LBC Shipping (COD at COP) sa Checkout
             </label>
             <textarea
               id="settings-lbc-checkout-note"
@@ -930,7 +959,7 @@ export function StoreSettingsManager({
 
             <label
               htmlFor="new-qr-image-upload"
-              className={`inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4] ${
+              className={`inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6] ${
                 uploadingNewQrImage ? "pointer-events-none opacity-60" : ""
               }`}
             >

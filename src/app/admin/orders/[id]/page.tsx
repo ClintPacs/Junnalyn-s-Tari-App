@@ -2,7 +2,8 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertCircle, ArrowLeft, Info, PackageSearch } from "lucide-react";
+import { AlertCircle, ArrowLeft, PackageSearch } from "lucide-react";
+import { AdminUnconfiguredBanner } from "@/components/admin/AdminStatusFeedback";
 import { OrderDetailManager } from "@/components/admin/OrderDetailManager";
 import {
   createDefaultAdminOrdersDeps,
@@ -43,22 +44,7 @@ export default async function AdminOrderDetailPage({
           <span>Bumalik sa Mga Order</span>
         </Link>
 
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-2xl border-2 border-[var(--color-warning)] bg-[#FFFBEB] p-5 text-[#78350F]"
-        >
-          <Info className="mt-0.5 h-6 w-6 shrink-0" aria-hidden={true} />
-          <div className="space-y-1">
-            <p className="text-lg font-bold">
-              Hindi pa naka-setup ang Supabase Admin Connection
-            </p>
-            <p className="text-base">
-              Ilagay ang <code>NEXT_PUBLIC_SUPABASE_URL</code> at{" "}
-              <code>SUPABASE_SERVICE_ROLE_KEY</code> sa <code>.env.local</code>{" "}
-              bago tingnan ang detalye ng order.
-            </p>
-          </div>
-        </div>
+        <AdminUnconfiguredBanner />
       </div>
     );
   }

@@ -1149,6 +1149,78 @@ describe("OrderDetailManager UI (contact templates, quote editor, LBC fee, QR ve
     });
   });
 
+  it("OrderDetailManager labels pickup_note as LBC Branch (COP), exposes LBC COP SMS/copy templates, and avoids workshop/₱0-pickup wording", async () => {
+    const copOrder = makeBaseOrder({
+      fulfillment_method: "cop",
+      delivery_address: null,
+      pickup_note: "LBC SM Calamba",
+      payment_mode: "cop_full",
+      payment_status: "unpaid",
+      shipping_payer: "buyer_direct",
+      delivery_fee: 195,
+      tracking_number: "LBC-COP-5544",
+      items_subtotal: 1450,
+      deposit_required: null,
+      amount_paid: 0,
+      final_total: 1450,
+      balance_due: 1450,
+    });
+
+    const writeTextMock = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    render(
+      React.createElement(OrderDetailManager, {
+        initialOrder: copOrder,
+        initialItems: [makeCatalogItem()],
+        receiptSignedUrl: null,
+        itemReferenceSignedUrls: {},
+      })
+    );
+
+    expect(screen.queryByText(/Pickup Note \(COP\)/i)).toBeNull();
+    expect(screen.queryByText(/workshop/i)).toBeNull();
+    expect(screen.queryByText(/nagpabago siya sa LBC padala/i)).toBeNull();
+    expect(screen.queryByText(/₱0 \(Pick-?up\)/i)).toBeNull();
+
+    expect(screen.getByText(/^LBC Branch \(COP\)$/i)).toBeTruthy();
+    expect(screen.getAllByText(/LBC SM Calamba/i).length).toBeGreaterThanOrEqual(
+      1
+    );
+
+    const smsLbcLink = screen.getByRole("link", {
+      name: /I-send ang LBC Tracking/i,
+    });
+    const decodedSms = decodeURIComponent(
+      smsLbcLink.getAttribute("href") ?? ""
+    );
+    expect(decodedSms).toMatch(/LBC Cash on Pickup/i);
+    expect(decodedSms).toMatch(/LBC SM Calamba/i);
+
+    const copNoticeLink = screen.getByRole("link", {
+      name: /I-send ang LBC COP Branch Notice/i,
+    });
+    const decodedCopNotice = decodeURIComponent(
+      copNoticeLink.getAttribute("href") ?? ""
+    );
+    expect(decodedCopNotice).toMatch(/LBC Branch \(COP\)/i);
+    expect(decodedCopNotice).toMatch(/LBC SM Calamba/i);
+    expect(decodedCopNotice).toMatch(/LBC-COP-5544/i);
+
+    const copyBtn = screen.getByRole("button", {
+      name: /Kopyahin ang Update Message/i,
+    });
+    fireEvent.click(copyBtn);
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith(
+        expect.stringContaining("LBC SM Calamba")
+      );
+    });
+  });
+
   it("disables verify_deposit when deposit_required is null, decouples verify_deposit from unsaved depositInput, and shows signed-URL fallback copy", async () => {
     // Part 1: deposit_required is null + receipt_image_path set + receiptSignedUrl null
     const nullDepositOrder = makeBaseOrder({
@@ -1279,6 +1351,73 @@ describe("OrderDetailManager UI (contact templates, quote editor, LBC fee, QR ve
     } finally {
       if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
       if (prevKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+    }
+  });
+
+  it("renders AdminOrdersPage with LBC Branch (COP) label on COP orders when Supabase is configured", async () => {
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+
+    mockRequireAdminSession.mockResolvedValue({
+      ok: true,
+      userId: "admin-1",
+      email: "owner@shop.ph",
+    });
+
+    const copOrder = makeBaseOrder({
+      fulfillment_method: "cop",
+      delivery_address: null,
+      pickup_note: "LBC Davao Bajada",
+      payment_mode: "cop_full",
+      payment_status: "unpaid",
+    });
+    const itemsRows = [
+      { order_id: ORDER_UUID, quantity: 1, is_for_quote: false },
+    ];
+
+    mockCreateAdminSupabaseClient.mockReturnValue({
+      from: (table: string) => {
+        if (table === "orders") {
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            in: () => chain,
+            is: () => chain,
+            neq: () => chain,
+            order: async () => ({ data: [copOrder], error: null }),
+          };
+          return chain;
+        }
+        return {
+          select: () => ({
+            in: async () => ({ data: itemsRows, error: null }),
+          }),
+        };
+      },
+      storage: { from: vi.fn() },
+    });
+
+    try {
+      const pageElement = await AdminOrdersPage({
+        searchParams: Promise.resolve({}),
+      });
+      render(pageElement);
+
+      expect(screen.getByText(/LBC Cash on Pickup \(LBC Branch\)/i)).toBeTruthy();
+      expect(screen.getByText(/LBC Branch \(COP\): LBC Davao Bajada/i)).toBeTruthy();
+    } finally {
+      if (prevUrl !== undefined) {
+        process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      } else {
+        delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      }
+      if (prevKey !== undefined) {
+        process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+      } else {
+        delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      }
     }
   });
 });

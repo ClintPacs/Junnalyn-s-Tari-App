@@ -57,7 +57,7 @@ function createEmptyDraft(): ProductDraft {
   return {
     title: "",
     category: "pre_cut_blade",
-    finish_stage: "Rough Garol",
+    finish_stage: "Pre-Cut / Rough",
     steel_type: "Molye",
     length: '3.0"',
     curve_style: "Single Curve",
@@ -108,7 +108,7 @@ function QuickPresetChips({
             className={`min-h-[48px] rounded-lg border px-3 text-sm font-semibold transition-colors ${
               active
                 ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
             }`}
           >
             {preset}
@@ -417,7 +417,7 @@ export function ProductManager({
             <strong className="text-[var(--color-foreground)]">May Stock</strong>{" "}
             o{" "}
             <strong className="text-[var(--color-foreground)]">Sold Out</strong>
-            , o magdagdag ng bagong pre-cut garol at ready-made tari.
+            , o magdagdag ng bagong Pre-Cut Blade, Garol, at Tari.
           </p>
         </div>
 
@@ -470,7 +470,7 @@ export function ProductManager({
                 className={`inline-flex min-h-[48px] items-center justify-center rounded-xl border px-4 text-base font-bold transition-colors ${
                   active
                     ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                    : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                    : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
                 }`}
               >
                 {item.label}
@@ -595,7 +595,7 @@ export function ProductManager({
                     <button
                       type="button"
                       onClick={() => openEditModal(product)}
-                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
                     >
                       <Edit3 className="h-5 w-5 shrink-0" aria-hidden={true} />
                       <span>I-edit</span>
@@ -679,7 +679,7 @@ export function ProductManager({
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
               >
                 <X className="h-5 w-5" aria-hidden={true} />
                 <span>Isara</span>
@@ -706,7 +706,7 @@ export function ProductManager({
                     setDraft((prev) => ({ ...prev, title: event.target.value }));
                     setFormError(null);
                   }}
-                  placeholder='Hal. Rough Garol 3" Molye (Walang Ring)'
+                  placeholder='Hal. Pre-Cut Blade 3" Molye (Walang Ring)'
                   className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base font-semibold text-[var(--color-foreground)]"
                 />
               </div>
@@ -784,7 +784,7 @@ export function ProductManager({
                     className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base font-semibold text-[var(--color-foreground)]"
                   />
                   <QuickPresetChips
-                    presets={["Rough Garol", "Semi-Finish", "Finish"]}
+                    presets={["Pre-Cut / Rough", "Semi-Finish", "Finish"]}
                     currentValue={draft.finish_stage}
                     onPick={(val) =>
                       setDraft((prev) => ({ ...prev, finish_stage: val }))
@@ -1035,7 +1035,7 @@ export function ProductManager({
                             <button
                               type="button"
                               onClick={() => makePrimaryPhoto(idx)}
-                              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-sm font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-sm font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
                             >
                               <Star className="h-4 w-4 text-[var(--color-accent)]" aria-hidden={true} />
                               <span>Gawing Pangunahing Larawan</span>

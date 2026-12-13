@@ -39,9 +39,12 @@ export function AdminUnconfiguredBanner() {
   return (
     <div
       role="status"
-      className="flex items-start gap-3 rounded-2xl border-2 border-[var(--color-warning)] bg-[#FFFBEB] p-5 text-[#78350F]"
+      className="flex items-start gap-3 rounded-2xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-5 text-[#78350F]"
     >
-      <Info className="mt-0.5 h-6 w-6 shrink-0" aria-hidden={true} />
+      <Info
+        className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-gold)]"
+        aria-hidden={true}
+      />
       <div className="space-y-1">
         <p className="text-lg font-bold">
           Hindi pa naka-setup ang Supabase Admin Connection

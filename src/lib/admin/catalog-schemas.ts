@@ -228,7 +228,7 @@ export const storeSettingsMutationSchema = z.object({
     .max(300, "Masyadong mahaba ang Messenger link.")
     .refine(isSafeHttpsUrlOrEmpty, {
       message:
-        "Maglagay ng wastong https:// link para sa Facebook Messenger (hal. https://m.me/iyongpage) o iwanang blangko.",
+        "Maglagay ng wastong https:// link para sa Facebook Page o Messenger (hal. https://www.facebook.com/lyn.mollaneda.1) o iwanang blangko.",
     }),
   sms_number: z
     .string()
@@ -264,17 +264,17 @@ export const storeSettingsMutationSchema = z.object({
   pickup_address: z
     .string()
     .trim()
-    .max(300, "Masyadong mahaba ang pickup address.")
+    .max(300, "Masyadong mahaba ang lokasyon ng tindahan.")
     .default(""),
   pickup_hours: z
     .string()
     .trim()
-    .max(160, "Masyadong mahaba ang oras ng pickup.")
+    .max(160, "Masyadong mahaba ang oras ng operasyon.")
     .default(""),
   pickup_instructions: z
     .string()
     .trim()
-    .max(500, "Masyadong mahaba ang pickup instructions.")
+    .max(500, "Masyadong mahaba ang tagubilin sa LBC Cash on Pickup (COP).")
     .default(""),
   lbc_checkout_note: z
     .string()

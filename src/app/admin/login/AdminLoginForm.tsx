@@ -10,8 +10,8 @@ import {
   EyeOff,
   Info,
   LogIn,
-  ShieldCheck,
 } from "lucide-react";
+import { StoreEmblem } from "@/components/layout/StoreEmblem";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -128,18 +128,13 @@ export function AdminLoginForm({
     <main className="mx-auto w-full max-w-md space-y-6">
       <section className="space-y-6 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-6 sm:p-8">
         <div className="flex items-start gap-4 border-b border-[var(--color-border)] pb-5">
-          <div
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-primary)] text-[#FDE68A]"
-            aria-hidden="true"
-          >
-            <ShieldCheck className="h-6 w-6" />
-          </div>
+          <StoreEmblem alt="Mollaneda Tari emblem" size="lg" />
           <div>
             <h1 className="font-[family-name:var(--font-heading)] text-2xl font-bold text-[var(--color-foreground)]">
               Admin Login
             </h1>
             <p className="mt-1 text-base text-[var(--color-muted-foreground)]">
-              Pribadong pahina para sa may-ari ng Gaff &amp; Garol Store.
+              Pribadong pahina para sa may-ari ng Mollaneda Tari.
             </p>
           </div>
         </div>
@@ -147,9 +142,12 @@ export function AdminLoginForm({
         {!supabaseConfigured ? (
           <div
             role="status"
-            className="flex items-start gap-3 rounded-xl border border-[var(--color-warning)] bg-[#FFFBEB] p-4 text-[#78350F]"
+            className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-4 text-[#78350F]"
           >
-            <Info className="mt-0.5 h-5 w-5 shrink-0" aria-hidden={true} />
+            <Info
+              className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-gold)]"
+              aria-hidden={true}
+            />
             <div className="space-y-1 text-base">
               <p className="font-bold">Hindi pa naka-setup ang Supabase Auth</p>
               <p className="text-sm leading-relaxed">
@@ -248,7 +246,7 @@ export function AdminLoginForm({
                   showPassword ? "Itago ang password" : "Ipakita ang password"
                 }
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-sm font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+                className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-sm font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
               >
                 {showPassword ? (
                   <>
@@ -290,7 +288,7 @@ export function AdminLoginForm({
         <div className="border-t border-[var(--color-border)] pt-4">
           <Link
             href="/"
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
           >
             <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden={true} />
             <span>Bumalik sa Tindahan</span>

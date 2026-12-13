@@ -7,8 +7,10 @@ import {
   AlertCircle,
   ArrowLeft,
   Calculator,
+  Check,
   CheckCircle2,
   ClipboardList,
+  Copy,
   Image as ImageIcon,
   MapPin,
   MessageCircle,
@@ -22,6 +24,7 @@ import {
   X,
   ZoomIn,
 } from "lucide-react";
+import { AdminStatusFeedback } from "@/components/admin/AdminStatusFeedback";
 import {
   formatManilaDateTime,
   getOrderStatusBadgeClasses,
@@ -54,40 +57,6 @@ const ALL_ORDER_STATUSES: OrderStatus[] = [
   "completed",
   "cancelled",
 ];
-
-function StatusFeedback({
-  error,
-  success,
-}: {
-  error: string | null;
-  success: string | null;
-}) {
-  if (error) {
-    return (
-      <div
-        role="alert"
-        className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--color-destructive)] bg-[#FEF2F2] p-3.5 text-base font-semibold text-[#991B1B]"
-      >
-        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden={true} />
-        <span>{error}</span>
-      </div>
-    );
-  }
-
-  if (success) {
-    return (
-      <div
-        role="status"
-        className="flex items-start gap-2.5 rounded-xl border-2 border-[var(--color-success)] bg-[#F0FDF4] p-3.5 text-base font-semibold text-[#14532D]"
-      >
-        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden={true} />
-        <span>{success}</span>
-      </div>
-    );
-  }
-
-  return null;
-}
 
 export function OrderDetailManager({
   initialOrder,
@@ -153,6 +122,7 @@ export function OrderDetailManager({
     alt: string;
     title: string;
   } | null>(null);
+  const [copiedUpdateMessage, setCopiedUpdateMessage] = useState(false);
 
   useEffect(() => {
     if (!enlargedImage) {
@@ -207,14 +177,45 @@ export function OrderDetailManager({
         : deliveryFeeInput.trim() !== "" && !Number.isNaN(Number(deliveryFeeInput))
           ? Number(deliveryFeeInput)
           : null;
+    const branch = order.pickup_note?.trim() || "";
+    if (order.fulfillment_method === "cop") {
+      const branchPart = branch ? ` LBC Branch (COP): ${branch}.` : "";
+      const feePart =
+        order.shipping_payer === "seller_paid_lbc"
+          ? ` LBC Fee: ${formatPhp(feeValue ?? 0)} (kasama sa balanse).`
+          : feeValue !== null
+            ? ` LBC Fee: ${formatPhp(feeValue)} (babayaran sa LBC branch pag-claim).`
+            : "";
+      return `Magandang araw po ${order.buyer_name}! Update sa iyong LBC Cash on Pickup (COP) order ${order.order_code}:${branchPart}${trackingPart}${feePart} Natitirang balanse: ${formatPhp(order.balance_due)}. Pakidala ang valid ID pag-claim sa LBC branch. Salamat po!`;
+    }
     const feePart =
       order.shipping_payer === "seller_paid_lbc"
         ? ` LBC Fee: ${formatPhp(feeValue ?? 0)} (idagdag sa balanse).`
         : feeValue !== null
           ? ` LBC Fee: ${formatPhp(feeValue)} (direkta babayaran sa courier).`
           : "";
-    return `Magandang araw po ${order.buyer_name}! Update sa iyong order ${order.order_code}:${trackingPart}${feePart} Natitirang balanse: ${formatPhp(order.balance_due)}. Salamat po!`;
+    return `Magandang araw po ${order.buyer_name}! Update sa iyong LBC Cash on Delivery order ${order.order_code}:${trackingPart}${feePart} Natitirang balanse: ${formatPhp(order.balance_due)}. Salamat po!`;
   }, [order, trackingNumberInput, deliveryFeeInput]);
+
+  const smsCopReadyBody = useMemo(() => {
+    const branch = order.pickup_note?.trim() || "napiling LBC Branch";
+    const tracking =
+      order.tracking_number?.trim() || trackingNumberInput.trim() || "";
+    const trackingPart = tracking ? ` LBC Tracking: ${tracking}.` : "";
+    return `Magandang araw po ${order.buyer_name}! Handa na para i-claim sa LBC Branch (COP) — ${branch} ang order ${order.order_code}.${trackingPart} Balanse pag-claim: ${formatPhp(order.balance_due)}. Dalhin ang valid ID at tracking number sa LBC. Salamat po!`;
+  }, [order, trackingNumberInput]);
+
+  async function handleCopyUpdateMessage() {
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(smsLbcBody);
+        setCopiedUpdateMessage(true);
+        window.setTimeout(() => setCopiedUpdateMessage(false), 2500);
+      }
+    } catch {
+      setCopiedUpdateMessage(false);
+    }
+  }
 
   const smsReuploadBody = useMemo(
     () =>
@@ -572,7 +573,7 @@ export function OrderDetailManager({
               {formatPhp(order.amount_paid)}
             </dd>
           </div>
-          <div className="rounded-xl border-2 border-[var(--color-accent)] bg-[#FFFBEB] p-3.5">
+          <div className="rounded-xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-3.5">
             <dt className="text-sm font-bold text-[#78350F]">
               Natitirang Balanse
             </dt>
@@ -629,8 +630,8 @@ export function OrderDetailManager({
           <div>
             <dt className="text-sm font-semibold text-[var(--color-muted-foreground)]">
               {order.fulfillment_method === "cod"
-                ? "Delivery Address (COD / LBC)"
-                : "Pickup Note (COP)"}
+                ? "Delivery Address (LBC COD)"
+                : "LBC Branch (COP)"}
             </dt>
             <dd className="flex items-start gap-2 text-base font-semibold text-[var(--color-foreground)]">
               <MapPin
@@ -640,7 +641,7 @@ export function OrderDetailManager({
               <span>
                 {order.fulfillment_method === "cod"
                   ? order.delivery_address || "Walang nilagay na address"
-                  : order.pickup_note || "Walang pickup note"}
+                  : order.pickup_note || "Walang nilagay na LBC Branch"}
               </span>
             </dd>
           </div>
@@ -648,7 +649,7 @@ export function OrderDetailManager({
 
         <div className="space-y-2 border-t border-[var(--color-border)] pt-4">
           <p className="text-sm font-bold uppercase tracking-wide text-[var(--color-muted-foreground)]">
-            Mabilisang Tawag at Tagalog SMS Templates
+            Mabilisang Tawag, SMS, at Copy Templates
           </p>
           <div className="flex flex-wrap gap-3">
             <a
@@ -661,7 +662,7 @@ export function OrderDetailManager({
 
             <a
               href={buildSmsHref(smsQuoteBody)}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
             >
               <MessageSquare className="h-5 w-5 shrink-0 text-[var(--color-accent)]" aria-hidden={true} />
               <span>I-send ang Quote</span>
@@ -669,11 +670,38 @@ export function OrderDetailManager({
 
             <a
               href={buildSmsHref(smsLbcBody)}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
             >
               <Truck className="h-5 w-5 shrink-0 text-[var(--color-accent)]" aria-hidden={true} />
               <span>I-send ang LBC Tracking &amp; Fee</span>
             </a>
+
+            {order.fulfillment_method === "cop" ? (
+              <a
+                href={buildSmsHref(smsCopReadyBody)}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] px-4 text-base font-bold text-[#78350F] transition-colors hover:bg-[#FDE68A]"
+              >
+                <MapPin className="h-5 w-5 shrink-0 text-[var(--color-gold)]" aria-hidden={true} />
+                <span>I-send ang LBC COP Branch Notice</span>
+              </a>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={handleCopyUpdateMessage}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
+            >
+              {copiedUpdateMessage ? (
+                <Check className="h-5 w-5 shrink-0 text-[var(--color-success)]" aria-hidden={true} />
+              ) : (
+                <Copy className="h-5 w-5 shrink-0 text-[var(--color-accent)]" aria-hidden={true} />
+              )}
+              <span>
+                {copiedUpdateMessage
+                  ? "Nakopya na!"
+                  : "Kopyahin ang Update Message"}
+              </span>
+            </button>
 
             <a
               href={buildSmsHref(smsReuploadBody)}
@@ -809,7 +837,7 @@ export function OrderDetailManager({
                           title: `Sample Photo — ${item.title_snapshot}`,
                         })
                       }
-                      className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+                      className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
                     >
                       <ImageIcon className="h-5 w-5" aria-hidden={true} />
                       <span>Tingnan ang Sample Photo</span>
@@ -897,7 +925,7 @@ export function OrderDetailManager({
                 />
               </div>
 
-              <StatusFeedback error={quoteError} success={quoteSuccess} />
+              <AdminStatusFeedback error={quoteError} success={quoteSuccess} />
 
               <button
                 type="submit"
@@ -924,10 +952,16 @@ export function OrderDetailManager({
           </div>
 
           {order.fulfillment_method === "cop" ? (
-            <p className="rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3 text-sm font-medium text-[var(--color-muted-foreground)]">
-              Pinili ng buyer ang Cash on Pickup (COP). I-update lang ito kung
-              nagpabago siya sa LBC padala.
-            </p>
+            <div className="rounded-xl border border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-3.5 text-sm text-[#78350F]">
+              <p className="font-bold">
+                LBC Cash on Pickup (COP) —{" "}
+                {order.pickup_note || "Walang nilagay na LBC Branch"}
+              </p>
+              <p className="mt-0.5 font-medium">
+                Ilagay ang LBC shipping fee at LBC Tracking Number kapag
+                naipadala na sa branch.
+              </p>
+            </div>
           ) : null}
 
           <form onSubmit={handleSaveShipping} noValidate className="space-y-4">
@@ -1046,7 +1080,7 @@ export function OrderDetailManager({
               </p>
             </div>
 
-            <StatusFeedback error={shippingError} success={shippingSuccess} />
+            <AdminStatusFeedback error={shippingError} success={shippingSuccess} />
 
             <button
               type="submit"
@@ -1134,10 +1168,10 @@ export function OrderDetailManager({
           ) : order.receipt_image_path?.trim() ? (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-[var(--color-warning)] bg-[#FFFBEB] p-3.5 text-base font-semibold text-[#92400E]"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-3.5 text-base font-semibold text-[#78350F]"
             >
               <AlertCircle
-                className="mt-0.5 h-5 w-5 shrink-0"
+                className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-gold)]"
                 aria-hidden={true}
               />
               <span>
@@ -1151,7 +1185,7 @@ export function OrderDetailManager({
             </p>
           )}
 
-          <StatusFeedback error={paymentError} success={paymentSuccess} />
+          <AdminStatusFeedback error={paymentError} success={paymentSuccess} />
 
           <div className="flex flex-wrap gap-3">
             <button
@@ -1188,7 +1222,7 @@ export function OrderDetailManager({
               type="button"
               disabled={savingPayment}
               onClick={() => handlePaymentAction("mark_unpaid")}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4] disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span>Markahan Unpaid</span>
             </button>
@@ -1262,7 +1296,7 @@ export function OrderDetailManager({
               />
             </div>
 
-            <StatusFeedback error={statusError} success={statusSuccess} />
+            <AdminStatusFeedback error={statusError} success={statusSuccess} />
 
             <button
               type="submit"
@@ -1299,7 +1333,7 @@ export function OrderDetailManager({
               <button
                 type="button"
                 onClick={() => setEnlargedImage(null)}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-4 text-base font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
               >
                 <X className="h-5 w-5" aria-hidden={true} />
                 <span>Isara</span>

@@ -21,11 +21,11 @@ export function formatManilaDateTime(isoString: string): string {
 export function getOrderStatusBadgeClasses(status: OrderStatus): string {
   switch (status) {
     case "new":
-      return "border border-[#92400E] bg-[#FEF3C7] text-[#78350F]";
+      return "border border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] text-[#78350F]";
     case "confirmed":
       return "border border-[#1E40AF] bg-[#DBEAFE] text-[#1E3A8A]";
     case "crafting":
-      return "border border-[#854D0E] bg-[#A16207] text-[#FFFFFF]";
+      return "border border-[#92400E] bg-[var(--color-gold)] text-[#FFFFFF]";
     case "ready_for_pickup":
     case "shipped":
       return "border border-[#1C1917] bg-[#1C1917] text-[#FFFFFF]";

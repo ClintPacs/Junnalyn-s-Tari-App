@@ -6,10 +6,11 @@ import {
   AlertCircle,
   ArrowRight,
   ClipboardList,
-  Info,
+  MapPin,
   Package,
   Truck,
 } from "lucide-react";
+import { AdminUnconfiguredBanner } from "@/components/admin/AdminStatusFeedback";
 import {
   formatManilaDateTime,
   getOrderStatusBadgeClasses,
@@ -99,25 +100,7 @@ export default async function AdminOrdersPage({
         </p>
       </header>
 
-      {!supabaseConfigured ? (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-2xl border-2 border-[var(--color-warning)] bg-[#FFFBEB] p-5 text-[#78350F]"
-        >
-          <Info className="mt-0.5 h-6 w-6 shrink-0" aria-hidden={true} />
-          <div className="space-y-1">
-            <p className="text-lg font-bold">
-              Hindi pa naka-setup ang Supabase Admin Connection
-            </p>
-            <p className="text-base leading-relaxed">
-              Ilagay muna ang <code>NEXT_PUBLIC_SUPABASE_URL</code> at{" "}
-              <code>SUPABASE_SERVICE_ROLE_KEY</code> sa iyong{" "}
-              <code>.env.local</code> file upang lumabas ang mga totoong order
-              dito.
-            </p>
-          </div>
-        </div>
-      ) : null}
+      {!supabaseConfigured ? <AdminUnconfiguredBanner /> : null}
 
       <nav aria-label="Salain ang Mga Order" className="flex flex-wrap gap-3">
         {ADMIN_ORDER_FILTER_CHIPS.map((chip) => {
@@ -172,7 +155,7 @@ export default async function AdminOrdersPage({
             <div>
               <Link
                 href="/admin/orders"
-                className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
               >
                 Tingnan ang Lahat ng Order
               </Link>
@@ -201,7 +184,7 @@ export default async function AdminOrdersPage({
                         {order.order_code}
                       </Link>
                       {needsQuote ? (
-                        <span className="inline-flex items-center rounded-md bg-[#FEF3C7] px-2.5 py-0.5 text-xs font-bold text-[#78350F] border border-[#92400E]">
+                        <span className="inline-flex items-center rounded-md border border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] px-2.5 py-0.5 text-xs font-bold text-[#78350F]">
                           For Quote
                         </span>
                       ) : null}
@@ -246,6 +229,15 @@ export default async function AdminOrdersPage({
                       {order.item_count} piraso ({order.line_item_count} item) •{" "}
                       {FULFILLMENT_METHOD_LABELS[order.fulfillment_method]}
                     </p>
+                    {order.fulfillment_method === "cop" && order.pickup_note ? (
+                      <p className="inline-flex items-center gap-1.5 text-sm font-bold text-[#78350F]">
+                        <MapPin
+                          className="h-4 w-4 shrink-0 text-[var(--color-gold)]"
+                          aria-hidden={true}
+                        />
+                        <span>LBC Branch (COP): {order.pickup_note}</span>
+                      </p>
+                    ) : null}
                     {order.tracking_number ? (
                       <p className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--color-foreground)] tabular-nums">
                         <Truck

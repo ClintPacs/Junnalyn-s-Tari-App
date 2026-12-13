@@ -86,6 +86,7 @@ import {
 import { ProductManager } from "@/components/admin/ProductManager";
 import { CustomTariSettingsManager } from "@/components/admin/CustomTariSettingsManager";
 import { StoreSettingsManager } from "@/components/admin/StoreSettingsManager";
+import AdminSettingsPage from "@/app/admin/settings/page";
 import type {
   CustomTariOption,
   PaymentQrCode,
@@ -901,6 +902,74 @@ describe("Authenticated Admin Catalog & Settings API Routes (401/403 guards, 404
     expect(fromSpy).not.toHaveBeenCalled();
   });
 
+  it("reads and updates sms_number_secondary through GET/PATCH /api/admin/settings", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+
+    mockRequireAdminSession.mockResolvedValue({
+      ok: true,
+      userId: "admin-1",
+      email: "owner@shop.ph",
+    });
+
+    let storedRow = makeSampleSettings();
+    const fakeSupabase = {
+      from: (table: string) => {
+        expect(table).toBe("store_settings");
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: storedRow, error: null }),
+            }),
+          }),
+          upsert: (payload: Record<string, unknown>) => {
+            storedRow = makeSampleSettings(
+              payload as Partial<StoreSettings>
+            );
+            return {
+              select: () => ({
+                single: async () => ({ data: storedRow, error: null }),
+              }),
+            };
+          },
+        };
+      },
+    };
+    mockCreateAdminSupabaseClient.mockReturnValue(fakeSupabase);
+
+    const getRes = await adminSettingsGet();
+    expect(getRes.status).toBe(200);
+    const getBody = (await getRes.json()) as { settings: StoreSettings };
+    expect(getBody.settings.sms_number_secondary).toBe("09162983019");
+
+    const patchRes = await adminSettingsPatch(
+      new Request("http://localhost:3000/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          store_name: "Mollaneda Tari",
+          tagline: "Matibay na talim",
+          logo_path: "/images/mollaneda-tari-logo.jpg",
+          banner_path: null,
+          compliance_notice:
+            "Paalala: Para lamang sa mga lugar kung saan legal ang tari at garol.",
+          messenger_url: "https://www.facebook.com/lyn.mollaneda.1",
+          sms_number: "+63 932 574 4332",
+          sms_number_secondary: "+63 917 888 9900",
+          owner_alert_email: "owner@pandayan.ph",
+          pickup_address: "",
+          pickup_hours: "Lunes - Sabado, 8:00 AM - 6:00 PM",
+          pickup_instructions: "Ilagay ang eksaktong LBC Branch.",
+          lbc_checkout_note: "Parehong LBC ang COD at COP.",
+        }),
+      })
+    );
+    expect(patchRes.status).toBe(200);
+    const patchBody = (await patchRes.json()) as { settings: StoreSettings };
+    expect(patchBody.settings.sms_number).toBe("09325744332");
+    expect(patchBody.settings.sms_number_secondary).toBe("09178889900");
+  });
+
   it("returns 400 on empty update_option PATCH to /api/admin/custom-tari without hitting Supabase", async () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
@@ -1013,13 +1082,24 @@ describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager,
     vi.restoreAllMocks();
   });
 
-  it("ProductManager filters products, toggles stock in 1 tap, and submits Add Product form with noValidate & step=0.01", async () => {
+  it("ProductManager filters across Pre-Cut Blade, Garol, Tari, toggles stock in 1 tap, and submits Add Product form with 3 categories", async () => {
     const products: Product[] = [
-      makeSampleProduct(),
+      makeSampleProduct({
+        title: 'Pre-Cut Blade 3" Molye (Walang Ring)',
+        category: "pre_cut_blade",
+      }),
+      makeSampleProduct({
+        id: "10000000-0000-4000-8000-000000000102",
+        slug: "semi-finish-garol-275",
+        title: 'Semi-Finish Garol 2.75" Spring Steel',
+        category: "garol",
+        in_stock: true,
+        unit_price: 320,
+      }),
       makeSampleProduct({
         id: PRODUCT_2_UUID,
-        slug: "ready-made-tari-sold-out",
-        title: 'Ready-Made Tari 2.5" Straight',
+        slug: "tari-sold-out",
+        title: 'Double Slasher Tari 2.5" Straight',
         category: "tari",
         in_stock: false,
         unit_price: 1350,
@@ -1041,16 +1121,27 @@ describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager,
       })
     );
 
-    expect(screen.getByText('Rough Garol 3" Molye (Walang Ring)')).toBeTruthy();
-    expect(screen.getByText('Ready-Made Tari 2.5" Straight')).toBeTruthy();
+    expect(screen.queryByText(/pre-cut garol|ready-made tari/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Pre-Cut Blade$/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Garol$/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Tari$/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Garol$/i }));
+    expect(screen.getByText('Semi-Finish Garol 2.75" Spring Steel')).toBeTruthy();
+    expect(screen.queryByText('Pre-Cut Blade 3" Molye (Walang Ring)')).toBeNull();
+    expect(screen.queryByText('Double Slasher Tari 2.5" Straight')).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Pre-Cut Blade$/i }));
+    expect(screen.getByText('Pre-Cut Blade 3" Molye (Walang Ring)')).toBeTruthy();
+    expect(screen.queryByText('Semi-Finish Garol 2.75" Spring Steel')).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /^Sold Out$/i }));
-    expect(screen.queryByText('Rough Garol 3" Molye (Walang Ring)')).toBeNull();
-    expect(screen.getByText('Ready-Made Tari 2.5" Straight')).toBeTruthy();
+    expect(screen.queryByText('Pre-Cut Blade 3" Molye (Walang Ring)')).toBeNull();
+    expect(screen.getByText('Double Slasher Tari 2.5" Straight')).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /^Lahat$/i }));
     const toggleBtn = screen.getByRole("button", {
-      name: /May Stock.*Rough Garol 3" Molye/i,
+      name: /May Stock.*Pre-Cut Blade 3" Molye/i,
     });
     fireEvent.click(toggleBtn);
 
@@ -1071,11 +1162,19 @@ describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager,
     const form = dialog.querySelector("form");
     expect(form?.hasAttribute("novalidate")).toBe(true);
 
+    const categorySelect = within(dialog).getByLabelText(
+      /Kategorya/i
+    ) as HTMLSelectElement;
+    const optionTexts = Array.from(categorySelect.options).map(
+      (opt) => opt.textContent
+    );
+    expect(optionTexts).toEqual(["Pre-Cut Blade", "Garol", "Tari"]);
+
     const priceInput = within(dialog).getByLabelText(/Presyo Bawat Piraso/i);
     expect(priceInput.getAttribute("step")).toBe("0.01");
   });
 
-  it("CustomTariSettingsManager shows Tagalog error on deposit_percent=100 and saves valid settings", async () => {
+  it("CustomTariSettingsManager shows Finish Garol fixed-finish banner, exposes only 4 editable groups (no finish tab), validates deposit_percent=100, and saves valid settings", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       json: async () => ({
@@ -1087,10 +1186,37 @@ describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager,
     render(
       React.createElement(CustomTariSettingsManager, {
         initialSettings: makeSampleSettings(),
-        initialOptions: [makeSampleOption()],
+        initialOptions: [
+          makeSampleOption(),
+          makeSampleOption({
+            id: "20000000-0000-4000-8000-000000000098",
+            group_key: "finish",
+            label: "Legacy Semi-Finish Option",
+            price_delta: 0,
+            is_active: false,
+            sort_order: 1,
+          }),
+        ],
         supabaseConfigured: true,
       })
     );
+
+    expect(
+      screen.getByText(/Lahat ng Pagawa ng Tari ay laging Finish Garol/i)
+    ).toBeTruthy();
+
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(4);
+    expect(screen.getByRole("tab", { name: /Estilo \/ Kurba/i })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Haba/i })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Klase ng Bakal/i })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Ring Setup/i })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: /^Finish/i })).toBeNull();
+    expect(screen.queryByText("Legacy Semi-Finish Option")).toBeNull();
+    expect(screen.queryByText(/COD o Pickup/i)).toBeNull();
+    expect(
+      screen.getAllByText(/LBC Cash on Pickup \(COP\)/i).length
+    ).toBeGreaterThanOrEqual(2);
 
     expect(screen.getAllByText(/₱600/).length).toBeGreaterThanOrEqual(2);
 
@@ -1118,13 +1244,26 @@ describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager,
     });
   });
 
-  it("StoreSettingsManager validates messenger_url and toggles Payment QR active state", async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        qrCode: makeSampleQr({ is_active: false }),
-      }),
-    }));
+  it("StoreSettingsManager renders and submits sms_number_secondary, labels Facebook Page/Profile Link, removes workshop pickup copy, and toggles Payment QR active state", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/admin/settings") {
+        return {
+          ok: true,
+          json: async () => ({
+            settings: makeSampleSettings({
+              sms_number: "09325744332",
+              sms_number_secondary: "09178889900",
+            }),
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          qrCode: makeSampleQr({ is_active: false }),
+        }),
+      };
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
@@ -1135,7 +1274,25 @@ describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager,
       })
     );
 
-    const messengerInput = screen.getByLabelText(/Facebook Messenger Link/i);
+    expect(screen.queryAllByText(/Pickup Address/i)).toHaveLength(0);
+    expect(screen.queryAllByText(/Oras ng Pickup/i)).toHaveLength(0);
+    expect(screen.queryAllByText(/workshop/i)).toHaveLength(0);
+    expect(
+      screen.getByText(/Mga Tagubilin sa LBC Cash on Pickup \(COP\)/i)
+    ).toBeTruthy();
+
+    const primaryPhoneInput = screen.getByLabelText(
+      /Pangunahing Mobile Number/i
+    ) as HTMLInputElement;
+    const secondaryPhoneInput = screen.getByLabelText(
+      /Pangalawang Mobile Number/i
+    ) as HTMLInputElement;
+    expect(primaryPhoneInput.value).toBe("09325744332");
+    expect(secondaryPhoneInput.value).toBe("09162983019");
+
+    const messengerInput = screen.getByLabelText(
+      /Facebook Page \/ Profile Link/i
+    ) as HTMLInputElement;
     fireEvent.change(messengerInput, {
       target: { value: "http://insecure.example.com" },
     });
@@ -1143,8 +1300,30 @@ describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager,
       screen.getByRole("button", { name: /I-save ang Settings ng Tindahan/i })
     );
 
-    expect(screen.getByText(/https:\/\//i)).toBeTruthy();
+    expect(
+      within(screen.getByRole("alert")).getByText(/https:\/\//i)
+    ).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(messengerInput, {
+      target: { value: "https://www.facebook.com/lyn.mollaneda.1" },
+    });
+    fireEvent.change(secondaryPhoneInput, {
+      target: { value: "0917 888 9900" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /I-save ang Settings ng Tindahan/i })
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/settings",
+        expect.objectContaining({
+          method: "PATCH",
+          body: expect.stringContaining('"sms_number_secondary":"0917 888 9900"'),
+        })
+      );
+    });
 
     const qrToggle = screen.getByRole("button", {
       name: /Aktibo.*GCash/i,
@@ -1160,6 +1339,75 @@ describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager,
         })
       );
     });
+  });
+
+  it("AdminSettingsPage loads sms_number_secondary from store_settings into StoreSettingsManager", async () => {
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+
+    mockRequireAdminSession.mockResolvedValue({
+      ok: true,
+      userId: "admin-1",
+      email: "owner@shop.ph",
+    });
+
+    const settingsRow = makeSampleSettings({
+      sms_number: "09325744332",
+      sms_number_secondary: "09162983019",
+    });
+    mockCreateAdminSupabaseClient.mockReturnValue({
+      from: (table: string) => {
+        if (table === "store_settings") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: settingsRow, error: null }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            order: () => ({
+              order: async () => ({ data: [makeSampleQr()], error: null }),
+            }),
+          }),
+        };
+      },
+    });
+
+    try {
+      const pageElement = await AdminSettingsPage();
+      render(pageElement);
+
+      expect(
+        (
+          screen.getByLabelText(
+            /Pangunahing Mobile Number/i
+          ) as HTMLInputElement
+        ).value
+      ).toBe("09325744332");
+      expect(
+        (
+          screen.getByLabelText(
+            /Pangalawang Mobile Number/i
+          ) as HTMLInputElement
+        ).value
+      ).toBe("09162983019");
+    } finally {
+      if (prevUrl !== undefined) {
+        process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      } else {
+        delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      }
+      if (prevKey !== undefined) {
+        process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+      } else {
+        delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      }
+    }
   });
 
   it("ProductManager uploads photo via /api/admin/uploads/public-asset and sets primary image + submits decimal price", async () => {
