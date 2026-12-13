@@ -25,11 +25,11 @@ function formatSenderDisplayName(rawName: string): string {
     .replace(/["\\<>]/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  return `"${cleaned || "Gaff & Garol Store"}"`;
+  return `"${cleaned || "Lyn's Tari"}"`;
 }
 
 export function buildFallbackFromEmail(storeName?: string | null): string {
-  return `${formatSenderDisplayName(storeName || "Gaff & Garol Store")} <onboarding@resend.dev>`;
+  return `${formatSenderDisplayName(storeName || "Lyn's Tari")} <onboarding@resend.dev>`;
 }
 
 export function buildNewOrderEmailContent(
@@ -130,7 +130,7 @@ export function buildNewOrderEmailContent(
       : order.pickup_note || "Walang note";
 
   const text = [
-    `Bagong Order sa ${settings.store_name || "Gaff & Garol Store"}`,
+    `Bagong Order sa ${settings.store_name || "Lyn's Tari"}`,
     `Order Code: ${order.order_code}`,
     "",
     "DETALYE NG BUYER",
@@ -163,7 +163,7 @@ export function buildNewOrderEmailContent(
 <body style="margin:0;padding:16px;background-color:#FAFAF9;color:#0C0A09;font-family:Arial,Helvetica,sans-serif;line-height:1.5;">
   <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #D6D3D1;border-radius:12px;padding:20px;">
     <p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#A16207;text-transform:uppercase;">
-      ${escapeHtml(settings.store_name || "Gaff & Garol Store")}
+      ${escapeHtml(settings.store_name || "Lyn's Tari")}
     </p>
     <h1 style="margin:0 0 16px;font-size:22px;color:#0C0A09;">
       Bagong Order: ${escapeHtml(order.order_code)}

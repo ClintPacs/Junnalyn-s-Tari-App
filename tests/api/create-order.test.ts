@@ -980,7 +980,7 @@ describe("createOrderService", () => {
       buildFallbackFromEmail('Pandayan <Evil>\r\n"Test"\\Shop')
     ).toBe('"Pandayan Evil TestShop" <onboarding@resend.dev>');
     expect(buildFallbackFromEmail('"""<>\\')).toBe(
-      '"Gaff & Garol Store" <onboarding@resend.dev>'
+      '"Lyn\'s Tari" <onboarding@resend.dev>'
     );
   });
 });

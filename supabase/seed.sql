@@ -17,15 +17,16 @@ insert into public.store_settings (
   custom_tari_quote_only,
   deposit_option_enabled,
   deposit_required_for_custom,
-  deposit_percent
+  deposit_percent,
+  owner_alert_email
 )
 values (
   1,
-  'Pandayan ng Tari at Garol',
+  'Lyn''s Tari',
   'Matibay na Pre-Cut Garol, Ready-Made, at Custom Tari',
-  'https://m.me/pandayanngtari',
-  '09171234567',
-  'San Pablo City, Laguna (Malapit sa Bayan)',
+  '',
+  '',
+  '',
   'Lunes hanggang Sabado, 8:00 AM – 6:00 PM',
   'Mag-message o mag-text muna bago pumunta para maihanda ang inyong talim.',
   'Hindi pa kasama ang shipping/LBC fee sa total. Puwedeng bayaran direkta sa courier o ia-update ng seller kapag naipadala na sa LBC.',
@@ -36,7 +37,8 @@ values (
   false,
   true,
   false,
-  50
+  50,
+  'clintpacs17@gmail.com'
 )
 on conflict (id) do nothing;
 

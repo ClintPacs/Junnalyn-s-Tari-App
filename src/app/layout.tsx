@@ -18,8 +18,8 @@ const sourceSans3 = Source_Sans_3({
 
 export const metadata: Metadata = {
   title: {
-    default: "Gaff & Garol Store — Tindahan ng Tari at Garol",
-    template: "%s | Gaff & Garol Store",
+    default: "Lyn's Tari — Tindahan ng Tari at Garol",
+    template: "%s | Lyn's Tari",
   },
   description:
     "Online tindahan ng pre-cut garol, ready-made tari, at custom pagawa ng tari. Madaling umorder via COD, Cash on Pickup, o QR payment.",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Gaff & Garol",
+    title: "Lyn's Tari",
   },
 };
 

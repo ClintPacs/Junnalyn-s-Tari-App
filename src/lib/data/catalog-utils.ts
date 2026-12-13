@@ -78,7 +78,7 @@ export function getBladeFallbackArt(
 
 export const DEMO_STORE_SETTINGS: PublicStoreSettings = {
   id: 1,
-  store_name: "Pandayan ng Tari at Garol",
+  store_name: "Lyn's Tari",
   tagline: "Matibay na Pre-Cut Garol, Ready-Made, at Custom Tari",
   logo_path: null,
   banner_path: null,

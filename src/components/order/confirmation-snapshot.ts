@@ -125,7 +125,7 @@ export function buildOrderCopyText(
   });
 
   return [
-    `${storeName || "Pandayan ng Tari at Garol"} — Detalye ng Order`,
+    `${storeName || "Lyn's Tari"} — Detalye ng Order`,
     `Order Code: ${order.order_code}`,
     `Pangalan: ${order.buyer_name}`,
     `Paraan: ${FULFILLMENT_METHOD_LABELS[order.fulfillment_method]}`,

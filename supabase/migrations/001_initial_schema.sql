@@ -15,7 +15,7 @@ $$;
 -- 1. store_settings (singleton config row; owner_alert_email kept private from anon)
 create table if not exists public.store_settings (
   id integer primary key default 1 check (id = 1),
-  store_name text not null default 'Gaff & Garol Store',
+  store_name text not null default 'Lyn''s Tari',
   tagline text not null default 'Matibay na Garol at Custom Tari',
   logo_path text,
   banner_path text,
