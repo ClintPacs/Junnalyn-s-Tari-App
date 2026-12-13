@@ -1,11 +1,13 @@
--- Gaff & Garol Store — Tagalog Seed Data (idempotent)
+-- Mollaneda Tari — Tagalog Seed Data (idempotent)
 
 insert into public.store_settings (
   id,
   store_name,
   tagline,
+  logo_path,
   messenger_url,
   sms_number,
+  sms_number_secondary,
   pickup_address,
   pickup_hours,
   pickup_instructions,
@@ -22,14 +24,16 @@ insert into public.store_settings (
 )
 values (
   1,
-  'Lyn''s Tari',
-  'Matibay na Pre-Cut Garol, Ready-Made, at Custom Tari',
-  '',
-  '',
+  'Mollaneda Tari',
+  'Matibay na Pre-Cut Blade, Garol, Tari, at Custom Pagawa',
+  '/images/mollaneda-tari-logo.jpg',
+  'https://www.facebook.com/lyn.mollaneda.1',
+  '09325744332',
+  '09162983019',
   '',
   'Lunes hanggang Sabado, 8:00 AM – 6:00 PM',
-  'Mag-message o mag-text muna bago pumunta para maihanda ang inyong talim.',
-  'Hindi pa kasama ang shipping/LBC fee sa total. Puwedeng bayaran direkta sa courier o ia-update ng seller kapag naipadala na sa LBC.',
+  'Para sa LBC Cash on Pickup (COP), ilagay ang eksaktong LBC Branch na malapit sa iyo.',
+  'Parehong LBC ang COD at COP. Hindi pa kasama ang LBC shipping fee sa total — babayaran direkta sa LBC o ia-update ng seller kapag naipadala na.',
   'Paalala: Ang mga order at padala ay para lamang sa mga lugar kung saan legal ang pagbebenta at pagmamay-ari ng tari at garol.',
   true,
   1200,
@@ -63,9 +67,9 @@ values
   (
     '10000000-0000-4000-8000-000000000101',
     'rough-garol-3-molye-walang-ring',
-    'Rough Garol 3" Molye (Walang Ring)',
-    'pre_cut_garol',
-    'Rough Garol',
+    'Pre-Cut Blade 3" Molye (Walang Ring)',
+    'pre_cut_blade',
+    'Pre-Cut / Rough',
     'Molye',
     '3.0"',
     'Single Curve',
@@ -73,7 +77,7 @@ values
     180,
     true,
     'Fresh cut mula sa pandayan — puwede sa bulk order',
-    'Bagong tabas na rough garol gamit ang matibay na bakal na molye. Handa para sa sariling paghasa at pagkabit ng mananari.',
+    'Bagong tabas na pre-cut blade gamit ang matibay na bakal na molye. Handa para sa sariling paghubog, paghasa, at pagkabit ng mananari.',
     '[]'::jsonb,
     false
   ),
@@ -81,7 +85,7 @@ values
     '10000000-0000-4000-8000-000000000102',
     'semi-finish-garol-275-spring-steel-may-ring',
     'Semi-Finish Garol 2.75" Spring Steel (May Ring)',
-    'pre_cut_garol',
+    'garol',
     'Semi-Finish',
     'Spring Steel',
     '2.75"',
@@ -98,7 +102,7 @@ values
     '10000000-0000-4000-8000-000000000103',
     'ready-made-tari-3-double-slasher-may-ring',
     'Ready-Made Tari 3" Double Slasher (May Ring)',
-    'ready_made_tari',
+    'tari',
     'Finish',
     'Spring Steel',
     '3.0"',
@@ -115,7 +119,7 @@ values
     '10000000-0000-4000-8000-000000000104',
     'ready-made-tari-25-straight-molye-sold-out',
     'Ready-Made Tari 2.5" Straight Blade (Molye)',
-    'ready_made_tari',
+    'tari',
     'Finish',
     'Molye',
     '2.5"',
@@ -151,8 +155,8 @@ values
   ('20000000-0000-4000-8000-000000000031', 'ring', 'Walang Ring', 0, true, 1),
   ('20000000-0000-4000-8000-000000000032', 'ring', 'May Ring — Standard Size', 100, true, 2),
   ('20000000-0000-4000-8000-000000000033', 'ring', 'May Ring — Custom Socket', 200, true, 3),
-  -- finish
-  ('20000000-0000-4000-8000-000000000041', 'finish', 'Semi-Finish (Pang-Finishing ng Mananari)', 0, true, 1),
-  ('20000000-0000-4000-8000-000000000042', 'finish', 'Finish / Handa na sa Laban', 200, true, 2),
-  ('20000000-0000-4000-8000-000000000043', 'finish', 'Mirror Polish + Pro Edge', 400, true, 3)
+  -- finish (inactive in v2; Pagawa ng Tari is locked to Finish Garol)
+  ('20000000-0000-4000-8000-000000000041', 'finish', 'Semi-Finish (Pang-Finishing ng Mananari)', 0, false, 1),
+  ('20000000-0000-4000-8000-000000000042', 'finish', 'Finish / Handa na sa Laban', 200, false, 2),
+  ('20000000-0000-4000-8000-000000000043', 'finish', 'Mirror Polish + Pro Edge', 400, false, 3)
 on conflict (id) do nothing;

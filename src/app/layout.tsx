@@ -18,23 +18,26 @@ const sourceSans3 = Source_Sans_3({
 
 export const metadata: Metadata = {
   title: {
-    default: "Lyn's Tari — Tindahan ng Tari at Garol",
-    template: "%s | Lyn's Tari",
+    default: "Mollaneda Tari — Tindahan ng Tari at Garol",
+    template: "%s | Mollaneda Tari",
   },
   description:
-    "Online tindahan ng pre-cut garol, ready-made tari, at custom pagawa ng tari. Madaling umorder via COD, Cash on Pickup, o QR payment.",
+    "Online tindahan ng pre-cut blade, garol, tari, at custom pagawa ng tari. Madaling umorder via LBC COD, LBC Cash on Pickup, o QR payment.",
   manifest: "/manifest.json",
   icons: {
     icon: [
+      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
+      { url: "/icons/icon-512.png", type: "image/png", sizes: "512x512" },
       { url: "/icons/icon-192.svg", type: "image/svg+xml", sizes: "192x192" },
-      { url: "/icons/icon-512.svg", type: "image/svg+xml", sizes: "512x512" },
     ],
-    apple: "/icons/icon-192.svg",
+    apple: [
+      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Lyn's Tari",
+    title: "Mollaneda Tari",
   },
 };
 
