@@ -33,9 +33,9 @@ export default async function TrackOrderPage({
           I-track ang Order
         </h1>
         <p className="mt-1.5 max-w-2xl text-[17px] leading-relaxed text-[var(--color-muted-foreground)]">
-          Ilagay ang iyong Order Code at ang huling 4 na numero ng mobile number
-          na ginamit sa pag-order para makita ang kasalukuyang status, LBC
-          tracking number, at natitirang balanse.
+          Piliin ang kamakailang order sa ibaba o ilagay ang iyong Order Code at
+          huling 4 na numero ng mobile number para makita ang kasalukuyang
+          status, LBC tracking number, at natitirang balanse.
         </p>
       </section>
 

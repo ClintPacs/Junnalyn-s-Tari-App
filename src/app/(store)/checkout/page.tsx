@@ -26,8 +26,8 @@ export default async function CheckoutPage() {
           Checkout ng Order
         </h1>
         <p className="mt-1.5 text-[17px] leading-relaxed text-[var(--color-muted-foreground)]">
-          Ilagay ang iyong detalye, piliin kung COD o Cash on Pickup, at
-          kumpirmahin ang iyong order.
+          Ilagay ang iyong detalye, piliin kung LBC Cash on Delivery (COD) o LBC
+          Branch Cash on Pickup (COP), at kumpirmahin ang iyong order.
         </p>
       </section>
 

@@ -5,15 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
+  Building2,
   Check,
   CheckCircle2,
-  Clock,
   Copy,
   Download,
   Hammer,
   Info,
-  MapPin,
   PackageCheck,
   QrCode,
   ShoppingCart,
@@ -33,13 +33,18 @@ import {
   calculateOrderFinancials,
   type RequestedPaymentChoice,
 } from "@/lib/domain/pricing";
-import { formatPhp, PRODUCT_CATEGORY_LABELS } from "@/lib/domain/tagalog";
+import {
+  formatPhp,
+  ORDER_STATUS_LABELS,
+  PRODUCT_CATEGORY_LABELS,
+} from "@/lib/domain/tagalog";
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   MAX_UPLOAD_BYTES,
   type CreateOrderPayload,
 } from "@/lib/domain/validation";
 import { compressImageFile } from "@/lib/media/compress";
+import { saveRecentOrder } from "@/lib/orders/recent-orders";
 import type {
   FulfillmentMethod,
   Order,
@@ -52,10 +57,32 @@ type FieldErrorKey =
   | "buyerName"
   | "buyerPhone"
   | "deliveryAddress"
+  | "pickupNote"
   | "paymentProof";
 
+type CheckoutWizardStep = 1 | 2 | 3;
+
+const CHECKOUT_WIZARD_STEPS: Array<{
+  step: CheckoutWizardStep;
+  label: string;
+}> = [
+  { step: 1, label: "Detalye Mo" },
+  { step: 2, label: "LBC COD / COP" },
+  { step: 3, label: "Bayad & Kumpirma" },
+];
+
 const DEFAULT_LBC_NOTICE =
-  "Hindi pa kasama ang shipping/LBC fee sa total. Puwedeng bayaran direkta sa courier o ia-update ng seller kapag naipadala na sa LBC.";
+  "Parehong LBC ang Cash on Delivery (COD) at Cash on Pickup (COP). Hindi pa kasama ang LBC shipping fee sa total — babayaran direkta sa LBC o ia-update ng seller kapag naipadala na.";
+
+function scrollWizardToTop(): void {
+  if (
+    typeof window !== "undefined" &&
+    !window.navigator.userAgent.toLowerCase().includes("jsdom") &&
+    typeof window.scrollTo === "function"
+  ) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
 
 export function CheckoutForm({
   settings,
@@ -83,6 +110,7 @@ export function CheckoutForm({
     [paymentQrCodes]
   );
 
+  const [step, setStep] = useState<CheckoutWizardStep>(1);
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
   const [buyerMessenger, setBuyerMessenger] = useState("");
@@ -261,6 +289,104 @@ export function CheckoutForm({
     });
   };
 
+  const getStep1Errors = (): Partial<Record<FieldErrorKey, string>> => {
+    const errors: Partial<Record<FieldErrorKey, string>> = {};
+    if (buyerName.trim().length < 2) {
+      errors.buyerName = "Ilagay ang iyong buong pangalan.";
+    }
+    if (!normalizePhPhone(buyerPhone)) {
+      errors.buyerPhone =
+        "Maglagay ng tamang PH mobile number (hal. 0917 123 4567).";
+    }
+    return errors;
+  };
+
+  const getStep2Errors = (): Partial<Record<FieldErrorKey, string>> => {
+    const errors: Partial<Record<FieldErrorKey, string>> = {};
+    if (fulfillmentMethod === "cod" && deliveryAddress.trim().length < 8) {
+      errors.deliveryAddress =
+        "Paki-lagay ang kumpletong address para sa LBC Cash on Delivery.";
+    }
+    if (fulfillmentMethod === "cop" && pickupNote.trim().length < 4) {
+      errors.pickupNote =
+        "Paki-lagay ang napiling LBC Branch para sa Cash on Pickup (hal. LBC SM Calamba).";
+    }
+    return errors;
+  };
+
+  const getStep3Errors = (): Partial<Record<FieldErrorKey, string>> => {
+    const errors: Partial<Record<FieldErrorKey, string>> = {};
+    if (
+      isQrPaymentMode &&
+      !receiptImagePath &&
+      paymentReference.trim().length === 0
+    ) {
+      errors.paymentProof =
+        "Mag-upload ng screenshot ng receipt o maglagay ng Reference Number bago mag-submit.";
+    }
+    return errors;
+  };
+
+  const validateStep = (targetStep: CheckoutWizardStep): boolean => {
+    const stepErrors =
+      targetStep === 1
+        ? getStep1Errors()
+        : targetStep === 2
+          ? getStep2Errors()
+          : getStep3Errors();
+
+    if (Object.keys(stepErrors).length > 0) {
+      setFieldErrors((prev) => ({ ...prev, ...stepErrors }));
+      setSubmitError(
+        "May kulang o mali sa mga detalye. Paki-check ang mga pulang paalala sa ibaba."
+      );
+      return false;
+    }
+
+    setSubmitError(null);
+    return true;
+  };
+
+  const goToStep = (targetStep: CheckoutWizardStep) => {
+    if (targetStep === step) {
+      return;
+    }
+
+    if (targetStep < step) {
+      setSubmitError(null);
+      setStep(targetStep);
+      scrollWizardToTop();
+      return;
+    }
+
+    for (let s = step; s < targetStep; s++) {
+      if (!validateStep(s as CheckoutWizardStep)) {
+        setStep(s as CheckoutWizardStep);
+        return;
+      }
+    }
+
+    setSubmitError(null);
+    setStep(targetStep);
+    scrollWizardToTop();
+  };
+
+  const handlePrevStep = () => {
+    if (step > 1) {
+      goToStep((step - 1) as CheckoutWizardStep);
+    }
+  };
+
+  const handleNextStep = () => {
+    if (!validateStep(step)) {
+      return;
+    }
+    if (step < 3) {
+      setStep((prev) => (prev + 1) as CheckoutWizardStep);
+      scrollWizardToTop();
+    }
+  };
+
   const handleReceiptSelect = async (
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -404,35 +530,41 @@ export function CheckoutForm({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+
+    if (step < 3) {
+      handleNextStep();
+      return;
+    }
+
+    if (isSubmitting || uploadingReceipt) {
+      return;
+    }
+
     setSubmitError(null);
 
-    const nextErrors: Partial<Record<FieldErrorKey, string>> = {};
-
-    if (buyerName.trim().length < 2) {
-      nextErrors.buyerName = "Ilagay ang iyong buong pangalan.";
+    const step1Errors = getStep1Errors();
+    if (Object.keys(step1Errors).length > 0) {
+      setFieldErrors(step1Errors);
+      setStep(1);
+      setSubmitError(
+        "May kulang o mali sa Hakbang 1 (Detalye Mo). Paki-check ang mga pulang paalala."
+      );
+      return;
     }
 
-    if (!normalizePhPhone(buyerPhone)) {
-      nextErrors.buyerPhone =
-        "Maglagay ng tamang PH mobile number (hal. 0917 123 4567).";
+    const step2Errors = getStep2Errors();
+    if (Object.keys(step2Errors).length > 0) {
+      setFieldErrors(step2Errors);
+      setStep(2);
+      setSubmitError(
+        "May kulang o mali sa Hakbang 2 (LBC COD o LBC Branch). Paki-check ang mga pulang paalala."
+      );
+      return;
     }
 
-    if (fulfillmentMethod === "cod" && deliveryAddress.trim().length < 5) {
-      nextErrors.deliveryAddress =
-        "Ilagay ang kumpletong address at landmark para sa COD / LBC padala.";
-    }
-
-    if (
-      isQrPaymentMode &&
-      !receiptImagePath &&
-      paymentReference.trim().length === 0
-    ) {
-      nextErrors.paymentProof =
-        "Mag-upload ng screenshot ng receipt o maglagay ng Reference Number bago mag-submit.";
-    }
-
-    if (Object.keys(nextErrors).length > 0) {
-      setFieldErrors(nextErrors);
+    const step3Errors = getStep3Errors();
+    if (Object.keys(step3Errors).length > 0) {
+      setFieldErrors(step3Errors);
       setSubmitError(
         "May kulang o mali sa mga detalye. Paki-check ang mga pulang paalala sa form."
       );
@@ -449,8 +581,7 @@ export function CheckoutForm({
       fulfillmentMethod,
       deliveryAddress:
         fulfillmentMethod === "cod" ? deliveryAddress.trim() : null,
-      pickupNote:
-        fulfillmentMethod === "cop" ? pickupNote.trim() || null : null,
+      pickupNote: fulfillmentMethod === "cop" ? pickupNote.trim() : null,
       requestedPaymentChoice: effectivePaymentChoice,
       qrCodeLabel: isQrPaymentMode ? selectedQrLabel.trim() || null : null,
       receiptImagePath: isQrPaymentMode ? receiptImagePath : null,
@@ -501,6 +632,14 @@ export function CheckoutForm({
       }
 
       saveOrderConfirmationSnapshot(data.order, data.items, settings);
+      saveRecentOrder({
+        orderCode: data.order.order_code,
+        buyerName: data.order.buyer_name,
+        createdAt: data.order.created_at,
+        fulfillmentMethod: data.order.fulfillment_method,
+        statusLabel: ORDER_STATUS_LABELS[data.order.status],
+        finalTotal: data.order.final_total,
+      });
       setSubmittedOrderCode(data.orderCode);
       clearCart();
       router.push(`/order/${encodeURIComponent(data.orderCode)}`);
@@ -558,8 +697,8 @@ export function CheckoutForm({
           Walang laman ang iyong cart
         </h2>
         <p className="mx-auto mt-2 max-w-lg text-[17px] text-[var(--color-muted-foreground)]">
-          Magdagdag muna ng pre-cut garol, ready-made tari, o magpagawa ng
-          custom tari bago mag-checkout.
+          Magdagdag muna ng pre-cut blade, garol, ready-made tari, o magpagawa
+          ng custom tari bago mag-checkout.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -583,7 +722,7 @@ export function CheckoutForm({
 
           <Link
             href="/track"
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E5DDD0]"
           >
             <PackageCheck className="h-5 w-5" aria-hidden={true} />
             <span>I-track ang Existing Order</span>
@@ -597,191 +736,251 @@ export function CheckoutForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-6">
+      {/* Compact 3-Step Wizard Progress Header */}
+      <section className="space-y-4 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="inline-flex items-center rounded-lg bg-[var(--color-primary)] px-3 py-1 text-sm font-bold text-[var(--color-on-primary)] tabular-nums">
+            Hakbang {step} ng 3
+          </span>
+          <p className="text-sm font-semibold text-[var(--color-muted-foreground)]">
+            Sundin lang ang 3 madaling hakbang para makumpirma ang order.
+          </p>
+        </div>
+
+        <div
+          aria-label="Mga Hakbang sa Checkout"
+          className="grid grid-cols-3 gap-3"
+        >
+          {CHECKOUT_WIZARD_STEPS.map((item) => {
+            const isCurrent = item.step === step;
+            const isPast = item.step < step;
+            return (
+              <button
+                key={item.step}
+                type="button"
+                onClick={() => goToStep(item.step)}
+                aria-current={isCurrent ? "step" : undefined}
+                className={`flex min-h-[48px] flex-col items-start justify-center rounded-xl border-2 px-3 py-2 text-left transition-colors sm:flex-row sm:items-center sm:gap-2 ${
+                  isCurrent
+                    ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-[var(--color-on-accent)]"
+                    : isPast
+                      ? "border-[var(--color-primary)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
+                      : "border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)]"
+                }`}
+              >
+                <span className="text-xs font-bold uppercase tracking-wide tabular-nums sm:text-sm">
+                  {item.step}.
+                </span>
+                <span className="text-sm font-bold leading-tight sm:text-base">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left 7 cols: Step-numbered checkout sections */}
+        {/* Left 7 cols: Active Wizard Step */}
         <div className="space-y-6 lg:col-span-7">
-          {/* Section 1: Buyer Details */}
-          <section className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
-            <div className="border-b border-[var(--color-border)] pb-3">
-              <h2 className="text-xl font-bold text-[var(--color-foreground)]">
-                1. Detalye ng Umorder
-              </h2>
-              <p className="mt-1 text-base text-[var(--color-muted-foreground)]">
-                Walang kailangang login. Isulat lang kung sino ang tatanggap ng
-                order.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="buyer-name"
-                className="block text-base font-bold text-[var(--color-foreground)]"
-              >
-                Buong Pangalan <span className="text-[var(--color-destructive)]">*</span>
-              </label>
-              <input
-                id="buyer-name"
-                name="buyerName"
-                type="text"
-                autoComplete="name"
-                required
-                value={buyerName}
-                onChange={(event) => {
-                  setBuyerName(event.target.value);
-                  clearFieldError("buyerName");
-                }}
-                aria-invalid={Boolean(fieldErrors.buyerName)}
-                aria-describedby={
-                  fieldErrors.buyerName ? "buyer-name-error" : undefined
-                }
-                placeholder="Halimbawa: Ramon Dela Cruz"
-                className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-[17px] text-[var(--color-foreground)] placeholder:text-[#78716C]"
-              />
-              {fieldErrors.buyerName ? (
-                <p
-                  id="buyer-name-error"
-                  role="alert"
-                  className="flex items-center gap-2 text-base font-semibold text-[var(--color-destructive)]"
-                >
-                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden={true} />
-                  <span>{fieldErrors.buyerName}</span>
+          {step === 1 ? (
+            <section className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
+              <div className="border-b border-[var(--color-border)] pb-3">
+                <h2 className="text-xl font-bold text-[var(--color-foreground)]">
+                  1. Detalye Mo
+                </h2>
+                <p className="mt-1 text-base text-[var(--color-muted-foreground)]">
+                  Walang kailangang login. Isulat lang kung sino ang tatanggap
+                  ng padala.
                 </p>
-              ) : null}
-            </div>
+              </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="buyer-phone"
-                className="block text-base font-bold text-[var(--color-foreground)]"
-              >
-                Mobile Number (PH) <span className="text-[var(--color-destructive)]">*</span>
-              </label>
-              <p className="text-sm text-[var(--color-muted-foreground)]">
-                Halimbawa: 0917 123 4567 o +639171234567. Ang huling 4 na numero
-                ay gagamitin mo sa pag-track ng order.
-              </p>
-              <input
-                id="buyer-phone"
-                name="buyerPhone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                required
-                value={buyerPhone}
-                onChange={(event) => {
-                  setBuyerPhone(event.target.value);
-                  clearFieldError("buyerPhone");
-                }}
-                aria-invalid={Boolean(fieldErrors.buyerPhone)}
-                aria-describedby={
-                  fieldErrors.buyerPhone ? "buyer-phone-error" : undefined
-                }
-                placeholder="0917 123 4567"
-                className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-[17px] text-[var(--color-foreground)] tabular-nums placeholder:text-[#78716C]"
-              />
-              {fieldErrors.buyerPhone ? (
-                <p
-                  id="buyer-phone-error"
-                  role="alert"
-                  className="flex items-center gap-2 text-base font-semibold text-[var(--color-destructive)]"
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="buyer-name"
+                  className="block text-base font-bold text-[var(--color-foreground)]"
                 >
-                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden={true} />
-                  <span>{fieldErrors.buyerPhone}</span>
+                  Buong Pangalan{" "}
+                  <span className="text-[var(--color-destructive)]">*</span>
+                </label>
+                <input
+                  id="buyer-name"
+                  name="buyerName"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  value={buyerName}
+                  onChange={(event) => {
+                    setBuyerName(event.target.value);
+                    clearFieldError("buyerName");
+                    setSubmitError(null);
+                  }}
+                  aria-invalid={Boolean(fieldErrors.buyerName)}
+                  aria-describedby={
+                    fieldErrors.buyerName ? "buyer-name-error" : undefined
+                  }
+                  placeholder="Halimbawa: Ramon Dela Cruz"
+                  className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-[17px] text-[var(--color-foreground)] placeholder:text-[#78716C]"
+                />
+                {fieldErrors.buyerName ? (
+                  <p
+                    id="buyer-name-error"
+                    role="alert"
+                    className="flex items-center gap-2 text-base font-semibold text-[var(--color-destructive)]"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden={true} />
+                    <span>{fieldErrors.buyerName}</span>
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="buyer-phone"
+                  className="block text-base font-bold text-[var(--color-foreground)]"
+                >
+                  Mobile Number (PH){" "}
+                  <span className="text-[var(--color-destructive)]">*</span>
+                </label>
+                <p className="text-sm text-[var(--color-muted-foreground)]">
+                  Halimbawa: 0917 123 4567 o +639171234567. Ang huling 4 na
+                  numero ay gagamitin mo sa pag-track ng order.
                 </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="buyer-messenger"
-                className="block text-base font-bold text-[var(--color-foreground)]"
-              >
-                Pangalan sa Facebook / Messenger (Opsyonal)
-              </label>
-              <p className="text-sm text-[var(--color-muted-foreground)]">
-                Para madali ka naming makilala kapag nag-chat ka sa Messenger.
-              </p>
-              <input
-                id="buyer-messenger"
-                name="buyerMessenger"
-                type="text"
-                value={buyerMessenger}
-                onChange={(event) => setBuyerMessenger(event.target.value)}
-                placeholder="Halimbawa: Ramon Cruz"
-                className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-[17px] text-[var(--color-foreground)] placeholder:text-[#78716C]"
-              />
-            </div>
-          </section>
-
-          {/* Section 2: Fulfillment Method */}
-          <section className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
-            <div className="border-b border-[var(--color-border)] pb-3">
-              <h2 className="text-xl font-bold text-[var(--color-foreground)]">
-                2. Paraan ng Pagkuha (COD / Pickup)
-              </h2>
-              <p className="mt-1 text-base text-[var(--color-muted-foreground)]">
-                Piliin kung ipapadala sa iyong lugar o kukunin nang personal.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setFulfillmentMethod("cod")}
-                aria-pressed={fulfillmentMethod === "cod"}
-                className={`flex min-h-[72px] items-start gap-3 rounded-xl border-2 p-4 text-left transition-colors ${
-                  fulfillmentMethod === "cod"
-                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                    : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
-                }`}
-              >
-                <Truck className="mt-0.5 h-6 w-6 shrink-0" aria-hidden={true} />
-                <div>
-                  <span className="block text-base font-bold">
-                    Cash on Delivery / Padala (LBC)
-                  </span>
-                  <span
-                    className={`mt-0.5 block text-sm ${
-                      fulfillmentMethod === "cod"
-                        ? "text-[#E7E5E4]"
-                        : "text-[var(--color-muted-foreground)]"
-                    }`}
+                <input
+                  id="buyer-phone"
+                  name="buyerPhone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  required
+                  value={buyerPhone}
+                  onChange={(event) => {
+                    setBuyerPhone(event.target.value);
+                    clearFieldError("buyerPhone");
+                    setSubmitError(null);
+                  }}
+                  aria-invalid={Boolean(fieldErrors.buyerPhone)}
+                  aria-describedby={
+                    fieldErrors.buyerPhone ? "buyer-phone-error" : undefined
+                  }
+                  placeholder="0917 123 4567"
+                  className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-[17px] text-[var(--color-foreground)] tabular-nums placeholder:text-[#78716C]"
+                />
+                {fieldErrors.buyerPhone ? (
+                  <p
+                    id="buyer-phone-error"
+                    role="alert"
+                    className="flex items-center gap-2 text-base font-semibold text-[var(--color-destructive)]"
                   >
-                    Ipapadala sa bahay o LBC branch
-                  </span>
-                </div>
-              </button>
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden={true} />
+                    <span>{fieldErrors.buyerPhone}</span>
+                  </p>
+                ) : null}
+              </div>
 
-              <button
-                type="button"
-                onClick={() => setFulfillmentMethod("cop")}
-                aria-pressed={fulfillmentMethod === "cop"}
-                className={`flex min-h-[72px] items-start gap-3 rounded-xl border-2 p-4 text-left transition-colors ${
-                  fulfillmentMethod === "cop"
-                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                    : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
-                }`}
-              >
-                <MapPin className="mt-0.5 h-6 w-6 shrink-0" aria-hidden={true} />
-                <div>
-                  <span className="block text-base font-bold">
-                    Cash on Pickup (COP)
-                  </span>
-                  <span
-                    className={`mt-0.5 block text-sm ${
-                      fulfillmentMethod === "cop"
-                        ? "text-[#E7E5E4]"
-                        : "text-[var(--color-muted-foreground)]"
-                    }`}
-                  >
-                    Pick-up nang personal sa pandayan
-                  </span>
-                </div>
-              </button>
-            </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="buyer-messenger"
+                  className="block text-base font-bold text-[var(--color-foreground)]"
+                >
+                  Pangalan sa Facebook / Messenger (Opsyonal)
+                </label>
+                <p className="text-sm text-[var(--color-muted-foreground)]">
+                  Para madali ka naming makilala kapag nag-chat ka sa Facebook.
+                </p>
+                <input
+                  id="buyer-messenger"
+                  name="buyerMessenger"
+                  type="text"
+                  value={buyerMessenger}
+                  onChange={(event) => setBuyerMessenger(event.target.value)}
+                  placeholder="Halimbawa: Ramon Cruz"
+                  className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-[17px] text-[var(--color-foreground)] placeholder:text-[#78716C]"
+                />
+              </div>
+            </section>
+          ) : null}
 
-            {fulfillmentMethod === "cod" ? (
-              <div className="space-y-4">
+          {step === 2 ? (
+            <section className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
+              <div className="border-b border-[var(--color-border)] pb-3">
+                <h2 className="text-xl font-bold text-[var(--color-foreground)]">
+                  2. Paraan ng LBC Padala (COD o COP Branch)
+                </h2>
+                <p className="mt-1 text-base text-[var(--color-muted-foreground)]">
+                  Piliin kung ipapadala sa bahay (LBC COD) o kukunin sa napiling
+                  LBC Branch (LBC COP).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFulfillmentMethod("cod");
+                    clearFieldError("pickupNote");
+                    setSubmitError(null);
+                  }}
+                  aria-pressed={fulfillmentMethod === "cod"}
+                  className={`flex min-h-[76px] items-start gap-3 rounded-xl border-2 p-4 text-left transition-colors ${
+                    fulfillmentMethod === "cod"
+                      ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                      : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
+                  }`}
+                >
+                  <Truck className="mt-0.5 h-6 w-6 shrink-0" aria-hidden={true} />
+                  <div>
+                    <span className="block text-base font-bold">
+                      LBC Cash on Delivery (Door-to-Door)
+                    </span>
+                    <span
+                      className={`mt-0.5 block text-sm ${
+                        fulfillmentMethod === "cod"
+                          ? "text-[#E7E5E4]"
+                          : "text-[var(--color-muted-foreground)]"
+                      }`}
+                    >
+                      Ihahatid ng LBC sa bahay o delivery address mo
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFulfillmentMethod("cop");
+                    clearFieldError("deliveryAddress");
+                    setSubmitError(null);
+                  }}
+                  aria-pressed={fulfillmentMethod === "cop"}
+                  className={`flex min-h-[76px] items-start gap-3 rounded-xl border-2 p-4 text-left transition-colors ${
+                    fulfillmentMethod === "cop"
+                      ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                      : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
+                  }`}
+                >
+                  <Building2
+                    className="mt-0.5 h-6 w-6 shrink-0"
+                    aria-hidden={true}
+                  />
+                  <div>
+                    <span className="block text-base font-bold">
+                      LBC Cash on Pickup (LBC Branch)
+                    </span>
+                    <span
+                      className={`mt-0.5 block text-sm ${
+                        fulfillmentMethod === "cop"
+                          ? "text-[#E7E5E4]"
+                          : "text-[var(--color-muted-foreground)]"
+                      }`}
+                    >
+                      Kukunin sa napiling LBC Branch malapit sa iyo
+                    </span>
+                  </div>
+                </button>
+              </div>
+
+              {fulfillmentMethod === "cod" ? (
                 <div className="space-y-1.5">
                   <label
                     htmlFor="delivery-address"
@@ -792,8 +991,7 @@ export function CheckoutForm({
                   </label>
                   <p className="text-sm text-[var(--color-muted-foreground)]">
                     Ilagay ang house number, kalye, barangay, bayan/lungsod,
-                    probinsya, at malapit na landmark (o LBC branch kung pick-up sa
-                    LBC).
+                    probinsya, at malapit na landmark para sa LBC door-to-door.
                   </p>
                   <textarea
                     id="delivery-address"
@@ -804,6 +1002,7 @@ export function CheckoutForm({
                     onChange={(event) => {
                       setDeliveryAddress(event.target.value);
                       clearFieldError("deliveryAddress");
+                      setSubmitError(null);
                     }}
                     aria-invalid={Boolean(fieldErrors.deliveryAddress)}
                     aria-describedby={
@@ -828,538 +1027,648 @@ export function CheckoutForm({
                     </p>
                   ) : null}
                 </div>
-
-                <div className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-accent)] bg-[#FFFBEB] p-4 text-base text-[var(--color-foreground)]">
-                  <Info
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-accent)]"
-                    aria-hidden={true}
-                  />
-                  <div className="space-y-1">
-                    <p className="font-bold">Paalala sa LBC / Shipping Fee</p>
-                    <p className="text-base leading-relaxed text-[var(--color-foreground)]">
-                      {lbcNoticeText}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="space-y-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-4">
-                  <p className="text-base font-bold text-[var(--color-foreground)]">
-                    Lokasyon at Oras ng Pickup
-                  </p>
-                  {settings.pickup_address ? (
-                    <p className="flex items-start gap-2 text-base text-[var(--color-foreground)]">
-                      <MapPin
-                        className="mt-1 h-5 w-5 shrink-0 text-[var(--color-accent)]"
-                        aria-hidden={true}
-                      />
-                      <span>{settings.pickup_address}</span>
-                    </p>
-                  ) : null}
-                  {settings.pickup_hours ? (
-                    <p className="flex items-start gap-2 text-base text-[var(--color-muted-foreground)]">
-                      <Clock
-                        className="mt-1 h-5 w-5 shrink-0 text-[var(--color-accent)]"
-                        aria-hidden={true}
-                      />
-                      <span>{settings.pickup_hours}</span>
-                    </p>
-                  ) : null}
-                  {settings.pickup_instructions ? (
-                    <p className="text-base text-[var(--color-muted-foreground)]">
-                      {settings.pickup_instructions}
-                    </p>
-                  ) : null}
-                </div>
-
+              ) : (
                 <div className="space-y-1.5">
                   <label
                     htmlFor="pickup-note"
                     className="block text-base font-bold text-[var(--color-foreground)]"
                   >
-                    Kailan mo gustong kunin? / Note sa Pickup (Opsyonal)
+                    Pangalan ng LBC Branch (para sa COP){" "}
+                    <span className="text-[var(--color-destructive)]">*</span>
                   </label>
+                  <p className="text-sm text-[var(--color-muted-foreground)]">
+                    Ilagay ang eksaktong LBC Branch na malapit sa iyo kung saan
+                    mo kukunin at babayaran ang padala.
+                  </p>
                   <input
                     id="pickup-note"
                     name="pickupNote"
                     type="text"
+                    required
                     value={pickupNote}
-                    onChange={(event) => setPickupNote(event.target.value)}
-                    placeholder="Halimbawa: Bukas ng hapon, mga 3:00 PM"
+                    onChange={(event) => {
+                      setPickupNote(event.target.value);
+                      clearFieldError("pickupNote");
+                      setSubmitError(null);
+                    }}
+                    aria-invalid={Boolean(fieldErrors.pickupNote)}
+                    aria-describedby={
+                      fieldErrors.pickupNote ? "pickup-note-error" : undefined
+                    }
+                    placeholder="Halimbawa: LBC SM Calamba o LBC Lipa Poblacion"
                     className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-[17px] text-[var(--color-foreground)] placeholder:text-[#78716C]"
                   />
+                  {fieldErrors.pickupNote ? (
+                    <p
+                      id="pickup-note-error"
+                      role="alert"
+                      className="flex items-center gap-2 text-base font-semibold text-[var(--color-destructive)]"
+                    >
+                      <AlertCircle
+                        className="h-4 w-4 shrink-0"
+                        aria-hidden={true}
+                      />
+                      <span>{fieldErrors.pickupNote}</span>
+                    </p>
+                  ) : null}
                 </div>
-              </div>
-            )}
-          </section>
+              )}
 
-          {/* Section 3: Payment Mode & QR Upload */}
-          <section className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
-            <div className="border-b border-[var(--color-border)] pb-3">
-              <h2 className="text-xl font-bold text-[var(--color-foreground)]">
-                3. Paraan ng Pagbayad
-              </h2>
-              <p className="mt-1 text-base text-[var(--color-muted-foreground)]">
-                {effectiveHasQuoteItems
-                  ? "May custom item na pa-quote sa cart."
-                  : "Piliin kung Cash sa pagkuha o magpapadala via QR Code."}
-              </p>
-            </div>
-
-            {effectiveHasQuoteItems ? (
-              <div className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-warning)] bg-[#FFFBEB] p-5">
+              <div className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-4 text-base text-[var(--color-foreground)]">
                 <Info
-                  className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-warning)]"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-gold)]"
                   aria-hidden={true}
                 />
-                <div className="space-y-1.5">
-                  <p className="text-lg font-bold text-[var(--color-foreground)]">
-                    Pa-quote muna sa Seller (Walang Bayad Ngayon)
+                <div className="space-y-1">
+                  <p className="font-bold text-[var(--color-gold)]">
+                    Paalala sa LBC / Shipping Fee
                   </p>
                   <p className="text-base leading-relaxed text-[var(--color-foreground)]">
-                    Ire-review muna ng seller ang iyong custom request at
-                    magse-send ng final presyo bago magbayad.
-                  </p>
-                  <p className="text-sm font-semibold text-[var(--color-muted-foreground)]">
-                    Makikita mo ang na-update na presyo sa Order Tracker gamit
-                    ang iyong Order Code.
+                    {lbcNoticeText}
                   </p>
                 </div>
               </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="space-y-3">
-                  {/* Option 1: Full Cash */}
+            </section>
+          ) : null}
+
+          {step === 3 ? (
+            <section className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
+              <div className="border-b border-[var(--color-border)] pb-3">
+                <h2 className="text-xl font-bold text-[var(--color-foreground)]">
+                  3. Paraan ng Pagbayad & Kumpirmasyon
+                </h2>
+                <p className="mt-1 text-base text-[var(--color-muted-foreground)]">
+                  {effectiveHasQuoteItems
+                    ? "May custom item na pa-quote sa cart."
+                    : "Piliin kung Cash sa LBC o magpapadala via QR Code."}
+                </p>
+              </div>
+
+              {/* Compact Review Recap of Step 1 & Step 2 */}
+              <div className="space-y-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-4 text-sm sm:text-base">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[var(--color-foreground)]">
+                    Detalye ng Tatanggap at LBC Padala
+                  </span>
                   <button
                     type="button"
-                    disabled={!cashAllowed}
-                    onClick={() => {
-                      setRequestedPaymentChoice("cash");
-                      clearFieldError("paymentProof");
-                    }}
-                    aria-pressed={effectivePaymentChoice === "cash"}
-                    className={`flex min-h-[64px] w-full items-start gap-3 rounded-xl border-2 p-4 text-left transition-colors ${
-                      !cashAllowed
-                        ? "cursor-not-allowed border-[var(--color-border)] bg-[var(--color-muted)] opacity-75"
-                        : effectivePaymentChoice === "cash"
-                          ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                          : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
-                    }`}
+                    onClick={() => goToStep(1)}
+                    className="inline-flex min-h-[48px] items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-sm font-bold text-[var(--color-accent)] hover:bg-[#F7F2E8]"
                   >
-                    <Wallet
-                      className="mt-0.5 h-6 w-6 shrink-0"
-                      aria-hidden={true}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <span className="block text-base font-bold">
-                        {fulfillmentMethod === "cod"
-                          ? "Cash on Delivery (Buong Cash sa Pag-deliver)"
-                          : "Cash on Pickup (Buong Cash sa Pag-pickup)"}
-                      </span>
-                      {cashAllowed ? (
-                        <span
-                          className={`mt-0.5 block text-sm tabular-nums ${
-                            effectivePaymentChoice === "cash"
-                              ? "text-[#E7E5E4]"
-                              : "text-[var(--color-muted-foreground)]"
-                          }`}
-                        >
-                          Babayaran pagdating ng order: {formatPhp(fixedSubtotal)}
-                        </span>
-                      ) : depositAllowed ? (
-                        <span className="mt-1 block text-sm font-semibold text-[var(--color-warning)]">
-                          Hindi available ang buong cash dahil kailangan ng{" "}
-                          {settings.deposit_percent}% QR downpayment para sa
-                          custom tari. Pumili ng QR Downpayment o Full QR sa
-                          ibaba.
-                        </span>
-                      ) : (
-                        <span className="mt-1 block text-sm font-semibold text-[var(--color-warning)]">
-                          Hindi available ang buong cash para sa custom tari.
-                          Pumili ng Full Payment via Bank / E-Wallet QR sa ibaba.
-                        </span>
-                      )}
-                    </div>
+                    Baguhin ang Detalye
                   </button>
+                </div>
+                <p className="text-[var(--color-foreground)]">
+                  <strong>{buyerName.trim()}</strong> •{" "}
+                  <span className="tabular-nums">{buyerPhone.trim()}</span>
+                </p>
+                <p className="text-[var(--color-muted-foreground)]">
+                  {fulfillmentMethod === "cod"
+                    ? `LBC COD Address: ${deliveryAddress.trim()}`
+                    : `LBC Branch (COP): ${pickupNote.trim()}`}
+                </p>
+              </div>
 
-                  {/* Option 2: Partial QR Deposit (Custom Tari only) */}
-                  {depositAllowed && depositPreview ? (
+              {effectiveHasQuoteItems ? (
+                <div className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-5">
+                  <Info
+                    className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-gold)]"
+                    aria-hidden={true}
+                  />
+                  <div className="space-y-1.5">
+                    <p className="text-lg font-bold text-[var(--color-foreground)]">
+                      Pa-quote muna sa Seller (Walang Bayad Ngayon)
+                    </p>
+                    <p className="text-base leading-relaxed text-[var(--color-foreground)]">
+                      Ire-review muna ng seller ang iyong custom request at
+                      magse-send ng final presyo bago magbayad.
+                    </p>
+                    <p className="text-sm font-semibold text-[var(--color-muted-foreground)]">
+                      Makikita mo ang na-update na presyo sa Order Tracker gamit
+                      ang iyong Order Code.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="space-y-3">
+                    {/* Option 1: Full Cash via LBC */}
                     <button
                       type="button"
-                      onClick={() => setRequestedPaymentChoice("qr_deposit")}
-                      aria-pressed={effectivePaymentChoice === "qr_deposit"}
+                      disabled={!cashAllowed}
+                      onClick={() => {
+                        setRequestedPaymentChoice("cash");
+                        clearFieldError("paymentProof");
+                        setSubmitError(null);
+                      }}
+                      aria-pressed={effectivePaymentChoice === "cash"}
                       className={`flex min-h-[64px] w-full items-start gap-3 rounded-xl border-2 p-4 text-left transition-colors ${
-                        effectivePaymentChoice === "qr_deposit"
+                        !cashAllowed
+                          ? "cursor-not-allowed border-[var(--color-border)] bg-[var(--color-muted)] opacity-75"
+                          : effectivePaymentChoice === "cash"
+                            ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                            : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
+                      }`}
+                    >
+                      <Wallet
+                        className="mt-0.5 h-6 w-6 shrink-0"
+                        aria-hidden={true}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-base font-bold">
+                          {fulfillmentMethod === "cod"
+                            ? "LBC Cash on Delivery (Buong Cash sa Pag-deliver)"
+                            : "LBC Cash on Pickup (Buong Cash sa LBC Branch)"}
+                        </span>
+                        {cashAllowed ? (
+                          <span
+                            className={`mt-0.5 block text-sm tabular-nums ${
+                              effectivePaymentChoice === "cash"
+                                ? "text-[#E7E5E4]"
+                                : "text-[var(--color-muted-foreground)]"
+                            }`}
+                          >
+                            Babayaran sa LBC: {formatPhp(fixedSubtotal)} (+ LBC
+                            fee)
+                          </span>
+                        ) : depositAllowed ? (
+                          <span className="mt-1 block text-sm font-semibold text-[var(--color-gold)]">
+                            Hindi available ang buong cash dahil kailangan ng{" "}
+                            {settings.deposit_percent}% QR downpayment para sa
+                            custom tari. Pumili ng QR Downpayment o Full QR sa
+                            ibaba.
+                          </span>
+                        ) : (
+                          <span className="mt-1 block text-sm font-semibold text-[var(--color-gold)]">
+                            Hindi available ang buong cash para sa custom tari.
+                            Pumili ng Full Payment via Bank / E-Wallet QR sa
+                            ibaba.
+                          </span>
+                        )}
+                      </div>
+                    </button>
+
+                    {/* Option 2: Partial QR Deposit (Custom Tari only) */}
+                    {depositAllowed && depositPreview ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRequestedPaymentChoice("qr_deposit");
+                          setSubmitError(null);
+                        }}
+                        aria-pressed={effectivePaymentChoice === "qr_deposit"}
+                        className={`flex min-h-[64px] w-full items-start gap-3 rounded-xl border-2 p-4 text-left transition-colors ${
+                          effectivePaymentChoice === "qr_deposit"
+                            ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                            : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
+                        }`}
+                      >
+                        <QrCode
+                          className="mt-0.5 h-6 w-6 shrink-0"
+                          aria-hidden={true}
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <span className="block text-base font-bold">
+                            Partial QR Downpayment ({settings.deposit_percent}%)
+                            +{" "}
+                            {fulfillmentMethod === "cod"
+                              ? "LBC COD Balance"
+                              : "LBC Branch (COP) Balance"}
+                          </span>
+                          <div
+                            className={`space-y-0.5 text-sm font-semibold tabular-nums ${
+                              effectivePaymentChoice === "qr_deposit"
+                                ? "text-[#E7E5E4]"
+                                : "text-[var(--color-foreground)]"
+                            }`}
+                          >
+                            <p>
+                              Downpayment via QR ngayon:{" "}
+                              {formatPhp(depositPreview.depositRequired)}
+                            </p>
+                            <p>
+                              Natitirang balanse sa{" "}
+                              {fulfillmentMethod === "cod"
+                                ? "LBC COD"
+                                : "LBC Branch"}
+                              : {formatPhp(depositPreview.balanceDue)}
+                            </p>
+                          </div>
+                          {catalogItems.length > 0 ? (
+                            <p
+                              className={`text-xs ${
+                                effectivePaymentChoice === "qr_deposit"
+                                  ? "text-[#D6D3D1]"
+                                  : "text-[var(--color-muted-foreground)]"
+                              }`}
+                            >
+                              Ang {settings.deposit_percent}% downpayment ay
+                              kinukwenta sa custom tari lang; ang ibang items ay
+                              kasama sa balanse.
+                            </p>
+                          ) : null}
+                        </div>
+                      </button>
+                    ) : null}
+
+                    {/* Option 3: Full QR Transfer */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRequestedPaymentChoice("qr_full");
+                        setSubmitError(null);
+                      }}
+                      aria-pressed={effectivePaymentChoice === "qr_full"}
+                      className={`flex min-h-[64px] w-full items-start gap-3 rounded-xl border-2 p-4 text-left transition-colors ${
+                        effectivePaymentChoice === "qr_full"
                           ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                          : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                          : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
                       }`}
                     >
                       <QrCode
                         className="mt-0.5 h-6 w-6 shrink-0"
                         aria-hidden={true}
                       />
-                      <div className="min-w-0 flex-1 space-y-1">
+                      <div className="min-w-0 flex-1">
                         <span className="block text-base font-bold">
-                          Partial QR Downpayment ({settings.deposit_percent}%) +{" "}
-                          {fulfillmentMethod === "cod"
-                            ? "COD Balance"
-                            : "Cash on Pickup Balance"}
+                          Full Payment via Bank / E-Wallet QR
                         </span>
-                        <div
-                          className={`space-y-0.5 text-sm font-semibold tabular-nums ${
-                            effectivePaymentChoice === "qr_deposit"
+                        <span
+                          className={`mt-0.5 block text-sm tabular-nums ${
+                            effectivePaymentChoice === "qr_full"
                               ? "text-[#E7E5E4]"
-                              : "text-[var(--color-foreground)]"
+                              : "text-[var(--color-muted-foreground)]"
                           }`}
                         >
-                          <p>
-                            Downpayment via QR ngayon:{" "}
-                            {formatPhp(depositPreview.depositRequired)}
-                          </p>
-                          <p>
+                          Bayaran nang buo via QR ngayon:{" "}
+                          {formatPhp(fixedSubtotal)}
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* QR Transfer Details + Proof of Payment */}
+                  {isQrPaymentMode ? (
+                    <div className="space-y-5 rounded-2xl border-2 border-[var(--color-accent)] bg-[var(--color-background)] p-4 sm:p-5">
+                      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4">
+                        <p className="text-sm font-bold uppercase tracking-wide text-[var(--color-accent)]">
+                          Eksaktong Halagang Ipapadala Ngayon
+                        </p>
+                        <p className="mt-1 text-3xl font-bold text-[var(--color-foreground)] tabular-nums">
+                          {formatPhp(amountToTransferNow)}
+                        </p>
+                        {effectivePaymentChoice === "qr_deposit" &&
+                        financials?.ok ? (
+                          <p className="mt-1 text-sm font-semibold text-[var(--color-muted-foreground)] tabular-nums">
                             Natitirang balanse sa{" "}
-                            {fulfillmentMethod === "cod" ? "COD" : "Pickup"}:{" "}
-                            {formatPhp(depositPreview.balanceDue)}
-                          </p>
-                        </div>
-                        {catalogItems.length > 0 ? (
-                          <p
-                            className={`text-xs ${
-                              effectivePaymentChoice === "qr_deposit"
-                                ? "text-[#D6D3D1]"
-                                : "text-[var(--color-muted-foreground)]"
-                            }`}
-                          >
-                            Ang {settings.deposit_percent}% downpayment ay
-                            kinukwenta sa custom tari lang; ang ibang items ay
-                            kasama sa balanse.
+                            {fulfillmentMethod === "cod"
+                              ? "LBC delivery"
+                              : "LBC Branch"}
+                            : {formatPhp(financials.balanceDue)}
                           </p>
                         ) : null}
                       </div>
-                    </button>
-                  ) : null}
 
-                  {/* Option 3: Full QR Transfer */}
-                  <button
-                    type="button"
-                    onClick={() => setRequestedPaymentChoice("qr_full")}
-                    aria-pressed={effectivePaymentChoice === "qr_full"}
-                    className={`flex min-h-[64px] w-full items-start gap-3 rounded-xl border-2 p-4 text-left transition-colors ${
-                      effectivePaymentChoice === "qr_full"
-                        ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                        : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
-                    }`}
-                  >
-                    <QrCode
-                      className="mt-0.5 h-6 w-6 shrink-0"
-                      aria-hidden={true}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <span className="block text-base font-bold">
-                        Full Payment via Bank / E-Wallet QR
-                      </span>
-                      <span
-                        className={`mt-0.5 block text-sm tabular-nums ${
-                          effectivePaymentChoice === "qr_full"
-                            ? "text-[#E7E5E4]"
-                            : "text-[var(--color-muted-foreground)]"
-                        }`}
-                      >
-                        Bayaran nang buo via QR ngayon:{" "}
-                        {formatPhp(fixedSubtotal)}
-                      </span>
-                    </div>
-                  </button>
-                </div>
-
-                {/* QR Transfer Details + Proof of Payment */}
-                {isQrPaymentMode ? (
-                  <div className="space-y-5 rounded-2xl border-2 border-[var(--color-accent)] bg-[var(--color-background)] p-4 sm:p-5">
-                    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4">
-                      <p className="text-sm font-bold uppercase tracking-wide text-[var(--color-accent)]">
-                        Eksaktong Halagang Ipapadala Ngayon
-                      </p>
-                      <p className="mt-1 text-3xl font-bold text-[var(--color-foreground)] tabular-nums">
-                        {formatPhp(amountToTransferNow)}
-                      </p>
-                      {effectivePaymentChoice === "qr_deposit" &&
-                      financials?.ok ? (
-                        <p className="mt-1 text-sm font-semibold text-[var(--color-muted-foreground)] tabular-nums">
-                          Natitirang balanse sa{" "}
-                          {fulfillmentMethod === "cod" ? "delivery" : "pickup"}:{" "}
-                          {formatPhp(financials.balanceDue)}
-                        </p>
-                      ) : null}
-                    </div>
-
-                    {activeQrCodes.length > 0 ? (
-                      <div className="space-y-3">
-                        <p className="text-base font-bold text-[var(--color-foreground)]">
-                          Pumili at mag-scan sa alinman sa mga QR account:
-                        </p>
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                          {activeQrCodes.map((qr) => {
-                            const qrImageUrl = getPublicAssetUrl(qr.image_path);
-                            const isSelected = selectedQrLabel === qr.label;
-                            return (
-                              <div
-                                key={qr.id}
-                                className={`flex flex-col justify-between gap-3 rounded-xl border-2 bg-[var(--color-card)] p-4 ${
-                                  isSelected
-                                    ? "border-[var(--color-primary)]"
-                                    : "border-[var(--color-border)]"
-                                }`}
-                              >
-                                <div className="space-y-3">
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedQrLabel(qr.label)}
-                                    aria-pressed={isSelected}
-                                    className={`flex min-h-[48px] w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-base font-bold ${
-                                      isSelected
-                                        ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                                        : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)]"
-                                    }`}
-                                  >
-                                    <span>{qr.label}</span>
-                                    {isSelected ? (
-                                      <CheckCircle2
-                                        className="h-5 w-5 shrink-0"
-                                        aria-hidden={true}
-                                      />
-                                    ) : null}
-                                  </button>
-
-                                  {qrImageUrl ? (
-                                    <div className="flex justify-center rounded-xl border border-[var(--color-border)] bg-white p-3">
-                                      <img
-                                        src={qrImageUrl}
-                                        alt={`QR Code para sa ${qr.label}`}
-                                        className="h-44 w-44 object-contain"
-                                      />
-                                    </div>
-                                  ) : null}
-
-                                  <div className="space-y-1 text-sm">
-                                    <p className="font-semibold text-[var(--color-muted-foreground)]">
-                                      Pangalan:{" "}
-                                      <span className="font-bold text-[var(--color-foreground)]">
-                                        {qr.account_name}
-                                      </span>
-                                    </p>
-                                    <p className="font-semibold text-[var(--color-muted-foreground)]">
-                                      Account Number:{" "}
-                                      <span className="font-bold text-[var(--color-foreground)] tabular-nums">
-                                        {qr.account_number}
-                                      </span>
-                                    </p>
-                                  </div>
-                                </div>
-
-                                <div className="flex flex-col gap-3">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCopyAccountNumber(qr)}
-                                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3 text-sm font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
-                                  >
-                                    {copiedQrId === qr.id ? (
-                                      <>
-                                        <Check
-                                          className="h-4 w-4 text-[var(--color-success)]"
+                      {activeQrCodes.length > 0 ? (
+                        <div className="space-y-3">
+                          <p className="text-base font-bold text-[var(--color-foreground)]">
+                            Pumili at mag-scan sa alinman sa mga QR account:
+                          </p>
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            {activeQrCodes.map((qr) => {
+                              const qrImageUrl = getPublicAssetUrl(
+                                qr.image_path
+                              );
+                              const isSelected = selectedQrLabel === qr.label;
+                              return (
+                                <div
+                                  key={qr.id}
+                                  className={`flex flex-col justify-between gap-3 rounded-xl border-2 bg-[var(--color-card)] p-4 ${
+                                    isSelected
+                                      ? "border-[var(--color-primary)]"
+                                      : "border-[var(--color-border)]"
+                                  }`}
+                                >
+                                  <div className="space-y-3">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedQrLabel(qr.label)
+                                      }
+                                      aria-pressed={isSelected}
+                                      className={`flex min-h-[48px] w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-base font-bold ${
+                                        isSelected
+                                          ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-on-primary)]"
+                                          : "border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)]"
+                                      }`}
+                                    >
+                                      <span>{qr.label}</span>
+                                      {isSelected ? (
+                                        <CheckCircle2
+                                          className="h-5 w-5 shrink-0"
                                           aria-hidden={true}
                                         />
-                                        <span>Nakopya ang Number!</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy
+                                      ) : null}
+                                    </button>
+
+                                    {qrImageUrl ? (
+                                      <div className="flex justify-center rounded-xl border border-[var(--color-border)] bg-white p-3">
+                                        <img
+                                          src={qrImageUrl}
+                                          alt={`QR Code para sa ${qr.label}`}
+                                          className="h-44 w-44 object-contain"
+                                        />
+                                      </div>
+                                    ) : null}
+
+                                    <div className="space-y-1 text-sm">
+                                      <p className="font-semibold text-[var(--color-muted-foreground)]">
+                                        Pangalan:{" "}
+                                        <span className="font-bold text-[var(--color-foreground)]">
+                                          {qr.account_name}
+                                        </span>
+                                      </p>
+                                      <p className="font-semibold text-[var(--color-muted-foreground)]">
+                                        Account Number:{" "}
+                                        <span className="font-bold text-[var(--color-foreground)] tabular-nums">
+                                          {qr.account_number}
+                                        </span>
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-col gap-3">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleCopyAccountNumber(qr)
+                                      }
+                                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3 text-sm font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
+                                    >
+                                      {copiedQrId === qr.id ? (
+                                        <>
+                                          <Check
+                                            className="h-4 w-4 text-[var(--color-success)]"
+                                            aria-hidden={true}
+                                          />
+                                          <span>Nakopya ang Number!</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Copy
+                                            className="h-4 w-4"
+                                            aria-hidden={true}
+                                          />
+                                          <span>Kopyahin ang Number</span>
+                                        </>
+                                      )}
+                                    </button>
+
+                                    {qrImageUrl ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDownloadQr(qr)}
+                                        className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-sm font-bold text-[var(--color-foreground)] hover:bg-[var(--color-muted)]"
+                                      >
+                                        <Download
                                           className="h-4 w-4"
                                           aria-hidden={true}
                                         />
-                                        <span>Kopyahin ang Number</span>
-                                      </>
-                                    )}
-                                  </button>
-
-                                  {qrImageUrl ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDownloadQr(qr)}
-                                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-sm font-bold text-[var(--color-foreground)] hover:bg-[var(--color-muted)]"
-                                    >
-                                      <Download
-                                        className="h-4 w-4"
-                                        aria-hidden={true}
-                                      />
-                                      <span>I-download ang QR</span>
-                                    </button>
-                                  ) : null}
+                                        <span>I-download ang QR</span>
+                                      </button>
+                                    ) : null}
+                                  </div>
                                 </div>
-                              </div>
-                            );
-                          })}
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4">
-                        <p className="text-base font-bold text-[var(--color-foreground)]">
-                          Wala pang naka-post na QR Code sa page na ito.
-                        </p>
-                        <p className="text-sm text-[var(--color-muted-foreground)]">
-                          Mag-message sa Messenger o mag-text para hingin ang
-                          GCash / Bank account ng seller, o pumili muna ng Cash
-                          on Delivery / Pickup.
-                        </p>
-                        <SellerContactButtons
-                          messengerUrl={settings.messenger_url}
-                          smsNumber={settings.sms_number}
-                          smsMessage="Magandang araw po, hihingi po ako ng QR / GCash number para sa bayad."
-                        />
-                      </div>
-                    )}
-
-                    {/* Receipt Upload & Reference Number */}
-                    <div className="space-y-4 border-t border-[var(--color-border)] pt-4">
-                      <div>
-                        <p className="text-base font-bold text-[var(--color-foreground)]">
-                          Patunay ng Bayad (Kailangan ng kahit ISA){" "}
-                          <span className="text-[var(--color-destructive)]">
-                            *
-                          </span>
-                        </p>
-                        <p className="text-sm text-[var(--color-muted-foreground)]">
-                          Mag-upload ng Screenshot ng Receipt O ilagay ang
-                          Reference Number (puwede ring pareho).
-                        </p>
-                      </div>
-
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <label
-                            htmlFor="receipt-upload"
-                            className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-muted)]"
-                          >
-                            <Upload className="h-5 w-5" aria-hidden={true} />
-                            <span>
-                              {uploadingReceipt
-                                ? "Ina-upload ang receipt..."
-                                : receiptPreviewUrl
-                                  ? "Palitan ang Receipt Screenshot"
-                                  : "Mag-upload ng Screenshot ng Receipt"}
-                            </span>
-                          </label>
-                          <input
-                            id="receipt-upload"
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            onChange={handleReceiptSelect}
-                            disabled={uploadingReceipt}
-                            className="sr-only"
+                      ) : (
+                        <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4">
+                          <p className="text-base font-bold text-[var(--color-foreground)]">
+                            Wala pang naka-post na QR Code sa page na ito.
+                          </p>
+                          <p className="text-sm text-[var(--color-muted-foreground)]">
+                            Mag-message sa Facebook o mag-text para hingin ang
+                            GCash / Bank account ni Lyn / Mollaneda Tari, o
+                            pumili muna ng LBC Cash on Delivery / Pickup.
+                          </p>
+                          <SellerContactButtons
+                            messengerUrl={settings.messenger_url}
+                            smsNumber={settings.sms_number}
+                            smsNumberSecondary={settings.sms_number_secondary}
+                            smsMessage="Magandang araw po, hihingi po ako ng QR / GCash number para sa bayad."
                           />
+                        </div>
+                      )}
+
+                      {/* Receipt Upload & Reference Number */}
+                      <div className="space-y-4 border-t border-[var(--color-border)] pt-4">
+                        <div>
+                          <p className="text-base font-bold text-[var(--color-foreground)]">
+                            Patunay ng Bayad (Kailangan ng kahit ISA){" "}
+                            <span className="text-[var(--color-destructive)]">
+                              *
+                            </span>
+                          </p>
+                          <p className="text-sm text-[var(--color-muted-foreground)]">
+                            Mag-upload ng Screenshot ng Receipt O ilagay ang
+                            Reference Number (puwede ring pareho).
+                          </p>
+                        </div>
+
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label
+                              htmlFor="receipt-upload"
+                              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-muted)]"
+                            >
+                              <Upload className="h-5 w-5" aria-hidden={true} />
+                              <span>
+                                {uploadingReceipt
+                                  ? "Ina-upload ang receipt..."
+                                  : receiptPreviewUrl
+                                    ? "Palitan ang Receipt Screenshot"
+                                    : "Mag-upload ng Screenshot ng Receipt"}
+                              </span>
+                            </label>
+                            <input
+                              id="receipt-upload"
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              onChange={handleReceiptSelect}
+                              disabled={uploadingReceipt}
+                              className="sr-only"
+                            />
+
+                            {receiptPreviewUrl ? (
+                              <button
+                                type="button"
+                                onClick={clearReceiptPhoto}
+                                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-semibold text-[var(--color-destructive)] hover:bg-[#FEF2F2]"
+                              >
+                                <Trash2 className="h-5 w-5" aria-hidden={true} />
+                                <span>Alisin</span>
+                              </button>
+                            ) : null}
+                          </div>
 
                           {receiptPreviewUrl ? (
-                            <button
-                              type="button"
-                              onClick={clearReceiptPhoto}
-                              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-base font-semibold text-[var(--color-destructive)] hover:bg-[#FEF2F2]"
+                            <div className="flex items-center gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3">
+                              <img
+                                src={receiptPreviewUrl}
+                                alt="Preview ng payment receipt"
+                                className="h-20 w-20 rounded-lg border border-[var(--color-border)] object-cover"
+                              />
+                              <div className="text-sm font-semibold">
+                                {receiptImagePath ? (
+                                  <p className="text-[var(--color-success)]">
+                                    Na-upload na ang screenshot ng receipt.
+                                  </p>
+                                ) : (
+                                  <p className="text-[var(--color-muted-foreground)]">
+                                    {uploadingReceipt
+                                      ? "Pinapaliit at ina-upload ang screenshot..."
+                                      : "Nakahanda ang preview."}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {receiptUploadError ? (
+                            <p
+                              role="alert"
+                              className="flex items-start gap-2 rounded-xl border border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-3 text-sm font-semibold text-[var(--color-gold)]"
                             >
-                              <Trash2 className="h-5 w-5" aria-hidden={true} />
-                              <span>Alisin</span>
-                            </button>
+                              <AlertCircle
+                                className="mt-0.5 h-4 w-4 shrink-0"
+                                aria-hidden={true}
+                              />
+                              <span>{receiptUploadError}</span>
+                            </p>
                           ) : null}
                         </div>
 
-                        {receiptPreviewUrl ? (
-                          <div className="flex items-center gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3">
-                            <img
-                              src={receiptPreviewUrl}
-                              alt="Preview ng payment receipt"
-                              className="h-20 w-20 rounded-lg border border-[var(--color-border)] object-cover"
-                            />
-                            <div className="text-sm font-semibold">
-                              {receiptImagePath ? (
-                                <p className="text-[var(--color-success)]">
-                                  Na-upload na ang screenshot ng receipt.
-                                </p>
-                              ) : (
-                                <p className="text-[var(--color-muted-foreground)]">
-                                  {uploadingReceipt
-                                    ? "Pinapaliit at ina-upload ang screenshot..."
-                                    : "Nakahanda ang preview."}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        ) : null}
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="payment-reference"
+                            className="block text-base font-bold text-[var(--color-foreground)]"
+                          >
+                            Reference Number ng Bayad
+                          </label>
+                          <p className="text-sm text-[var(--color-muted-foreground)]">
+                            Halimbawa: Reference Number mula sa GCash, Maya, o
+                            Bank transfer slip.
+                          </p>
+                          <input
+                            id="payment-reference"
+                            name="paymentReference"
+                            type="text"
+                            value={paymentReference}
+                            onChange={(event) => {
+                              setPaymentReference(event.target.value);
+                              clearFieldError("paymentProof");
+                              setSubmitError(null);
+                            }}
+                            aria-invalid={Boolean(fieldErrors.paymentProof)}
+                            aria-describedby={
+                              fieldErrors.paymentProof
+                                ? "payment-proof-error"
+                                : undefined
+                            }
+                            placeholder="Halimbawa: 100234567890"
+                            className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-[17px] text-[var(--color-foreground)] tabular-nums placeholder:text-[#78716C]"
+                          />
+                        </div>
 
-                        {receiptUploadError ? (
+                        {fieldErrors.paymentProof ? (
                           <p
+                            id="payment-proof-error"
                             role="alert"
-                            className="flex items-start gap-2 rounded-xl border border-[var(--color-warning)] bg-[#FFFBEB] p-3 text-sm font-semibold text-[#92400E]"
+                            className="flex items-start gap-2 rounded-xl border border-[var(--color-destructive)] bg-[#FEF2F2] p-3 text-base font-semibold text-[var(--color-destructive)]"
                           >
                             <AlertCircle
-                              className="mt-0.5 h-4 w-4 shrink-0"
+                              className="mt-0.5 h-5 w-5 shrink-0"
                               aria-hidden={true}
                             />
-                            <span>{receiptUploadError}</span>
+                            <span>{fieldErrors.paymentProof}</span>
                           </p>
                         ) : null}
                       </div>
-
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="payment-reference"
-                          className="block text-base font-bold text-[var(--color-foreground)]"
-                        >
-                          Reference Number ng Bayad
-                        </label>
-                        <p className="text-sm text-[var(--color-muted-foreground)]">
-                          Halimbawa: Reference Number mula sa GCash, Maya, o
-                          Bank transfer slip.
-                        </p>
-                        <input
-                          id="payment-reference"
-                          name="paymentReference"
-                          type="text"
-                          value={paymentReference}
-                          onChange={(event) => {
-                            setPaymentReference(event.target.value);
-                            clearFieldError("paymentProof");
-                          }}
-                          aria-invalid={Boolean(fieldErrors.paymentProof)}
-                          aria-describedby={
-                            fieldErrors.paymentProof
-                              ? "payment-proof-error"
-                              : undefined
-                          }
-                          placeholder="Halimbawa: 100234567890"
-                          className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-[17px] text-[var(--color-foreground)] tabular-nums placeholder:text-[#78716C]"
-                        />
-                      </div>
-
-                      {fieldErrors.paymentProof ? (
-                        <p
-                          id="payment-proof-error"
-                          role="alert"
-                          className="flex items-start gap-2 rounded-xl border border-[var(--color-destructive)] bg-[#FEF2F2] p-3 text-base font-semibold text-[var(--color-destructive)]"
-                        >
-                          <AlertCircle
-                            className="mt-0.5 h-5 w-5 shrink-0"
-                            aria-hidden={true}
-                          />
-                          <span>{fieldErrors.paymentProof}</span>
-                        </p>
-                      ) : null}
                     </div>
-                  </div>
-                ) : null}
+                  ) : null}
+                </div>
+              )}
+            </section>
+          ) : null}
+
+          {submitError ? (
+            <div
+              role="alert"
+              className="space-y-3 rounded-xl border-2 border-[var(--color-destructive)] bg-[#FEF2F2] p-4 text-base font-semibold text-[var(--color-destructive)]"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertCircle
+                  className="mt-0.5 h-5 w-5 shrink-0"
+                  aria-hidden={true}
+                />
+                <span>{submitError}</span>
               </div>
+              <button
+                type="button"
+                onClick={openCart}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-destructive)] bg-white px-4 text-sm font-bold text-[var(--color-destructive)] hover:bg-[#FEF2F2]"
+              >
+                <ShoppingCart className="h-4 w-4" aria-hidden={true} />
+                <span>Buksan ang Cart</span>
+              </button>
+            </div>
+          ) : null}
+
+          {/* Wizard Navigation Bar */}
+          <div className="flex flex-col gap-3 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <button
+              type="button"
+              onClick={handlePrevStep}
+              disabled={step === 1}
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden={true} />
+              <span>Bumalik</span>
+            </button>
+
+            {step < 3 ? (
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-6 text-base font-bold text-[var(--color-on-primary)] transition-colors hover:bg-[#292524] sm:flex-initial"
+              >
+                <span>Susunod</span>
+                <ArrowRight className="h-5 w-5 shrink-0" aria-hidden={true} />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={isSubmitting || uploadingReceipt}
+                className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-[var(--color-accent)] px-6 text-lg font-bold text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-initial"
+              >
+                <span>
+                  {isSubmitting
+                    ? "Ipinapadala ang iyong order..."
+                    : uploadingReceipt
+                      ? "Hinihintay ang receipt upload..."
+                      : effectiveHasQuoteItems
+                        ? "Ipadala ang Quote Request"
+                        : "I-confirm at Ipadala ang Order"}
+                </span>
+                <ArrowRight className="h-5 w-5 shrink-0" aria-hidden={true} />
+              </button>
             )}
-          </section>
+          </div>
         </div>
 
-        {/* Right 5 cols: Order Summary & Submit */}
+        {/* Right 5 cols: Order Summary */}
         <aside className="lg:col-span-5">
           <div className="space-y-5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6 lg:sticky lg:top-6">
             <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] pb-3">
@@ -1374,7 +1683,7 @@ export function CheckoutForm({
               <button
                 type="button"
                 onClick={openCart}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-sm font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 text-sm font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
               >
                 <ShoppingCart className="h-4 w-4" aria-hidden={true} />
                 <span>I-edit ang Cart</span>
@@ -1433,29 +1742,20 @@ export function CheckoutForm({
                   Subtotal ng mga Talim:
                 </span>
                 <span className="text-xl font-bold text-[var(--color-foreground)] tabular-nums">
-                  {effectiveHasQuoteItems ? "Pa-quote pa" : formatPhp(fixedSubtotal)}
+                  {effectiveHasQuoteItems
+                    ? "Pa-quote pa"
+                    : formatPhp(fixedSubtotal)}
                 </span>
               </div>
 
-              {fulfillmentMethod === "cod" ? (
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="font-semibold text-[var(--color-muted-foreground)]">
-                    LBC / Shipping Fee:
-                  </span>
-                  <span className="font-bold text-[var(--color-foreground)]">
-                    Hindi pa kasama
-                  </span>
-                </div>
-              ) : (
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="font-semibold text-[var(--color-muted-foreground)]">
-                    Pickup Fee:
-                  </span>
-                  <span className="font-bold text-[var(--color-success)]">
-                    ₱0 (Pick-up)
-                  </span>
-                </div>
-              )}
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="font-semibold text-[var(--color-muted-foreground)]">
+                  LBC / Shipping Fee:
+                </span>
+                <span className="font-bold text-[var(--color-foreground)]">
+                  Hindi pa kasama ({fulfillmentMethod === "cod" ? "LBC COD" : "LBC COP"})
+                </span>
+              </div>
 
               {!effectiveHasQuoteItems && financials?.ok ? (
                 <>
@@ -1475,8 +1775,8 @@ export function CheckoutForm({
                       {effectivePaymentChoice === "qr_full"
                         ? "Babayaran via QR ngayon:"
                         : fulfillmentMethod === "cod"
-                          ? "Balanse sa COD:"
-                          : "Balanse sa Pickup:"}
+                          ? "Balanse sa LBC COD:"
+                          : "Balanse sa LBC Branch (COP):"}
                     </span>
                     <span className="text-2xl font-bold text-[var(--color-foreground)] tabular-nums">
                       {formatPhp(financials.balanceDue)}
@@ -1485,46 +1785,6 @@ export function CheckoutForm({
                 </>
               ) : null}
             </div>
-
-            {submitError ? (
-              <div
-                role="alert"
-                className="space-y-3 rounded-xl border-2 border-[var(--color-destructive)] bg-[#FEF2F2] p-4 text-base font-semibold text-[var(--color-destructive)]"
-              >
-                <div className="flex items-start gap-2.5">
-                  <AlertCircle
-                    className="mt-0.5 h-5 w-5 shrink-0"
-                    aria-hidden={true}
-                  />
-                  <span>{submitError}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={openCart}
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-destructive)] bg-white px-4 text-sm font-bold text-[var(--color-destructive)] hover:bg-[#FEF2F2]"
-                >
-                  <ShoppingCart className="h-4 w-4" aria-hidden={true} />
-                  <span>Buksan ang Cart</span>
-                </button>
-              </div>
-            ) : null}
-
-            <button
-              type="submit"
-              disabled={isSubmitting || uploadingReceipt}
-              className="inline-flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-xl bg-[var(--color-primary)] px-6 text-lg font-bold text-[var(--color-on-primary)] transition-colors hover:bg-[#292524] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <span>
-                {isSubmitting
-                  ? "Ipinapadala ang iyong order..."
-                  : uploadingReceipt
-                    ? "Hinihintay ang receipt upload..."
-                    : effectiveHasQuoteItems
-                      ? "Ipadala ang Quote Request"
-                      : "I-confirm at Ipadala ang Order"}
-              </span>
-              <ArrowRight className="h-5 w-5" aria-hidden={true} />
-            </button>
 
             <p className="text-sm leading-relaxed text-[var(--color-muted-foreground)]">
               {settings.compliance_notice}

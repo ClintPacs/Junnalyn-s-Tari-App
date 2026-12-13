@@ -6,11 +6,13 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  ImageDown,
   Info,
-  MapPin,
   PackageSearch,
+  Share2,
   Store,
 } from "lucide-react";
+import { StoreEmblem } from "@/components/layout/StoreEmblem";
 import {
   buildOrderCopyText,
   readOrderConfirmationSnapshot,
@@ -24,6 +26,11 @@ import {
   PAYMENT_STATUS_LABELS,
   formatPhp,
 } from "@/lib/domain/tagalog";
+import {
+  canShareReceiptFile,
+  downloadOrShareReceiptPng,
+  renderOrderReceiptDataUrl,
+} from "@/lib/media/receipt-image";
 import type { PublicStoreSettings } from "@/types/store";
 
 export function OrderConfirmationActions({
@@ -39,11 +46,63 @@ export function OrderConfirmationActions({
   const [isHydrated, setIsHydrated] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyFallbackText, setCopyFallbackText] = useState<string | null>(null);
+  const [receiptDataUrl, setReceiptDataUrl] = useState<string | null>(null);
+  const [generatingReceipt, setGeneratingReceipt] = useState(false);
+  const [receiptStatusMessage, setReceiptStatusMessage] = useState<
+    string | null
+  >(null);
+  const [canShareFiles, setCanShareFiles] = useState(false);
 
   useEffect(() => {
-    setSnapshot(readOrderConfirmationSnapshot(orderCode));
+    const loadedSnapshot = readOrderConfirmationSnapshot(orderCode);
+    setSnapshot(loadedSnapshot);
+    setCanShareFiles(canShareReceiptFile());
     setIsHydrated(true);
   }, [orderCode]);
+
+  useEffect(() => {
+    if (!snapshot) {
+      return;
+    }
+
+    let cancelled = false;
+    setGeneratingReceipt(true);
+
+    const effectiveStoreSettings = {
+      ...snapshot.storeSettings,
+      store_name: snapshot.storeSettings.store_name || settings.store_name,
+      logo_path: snapshot.storeSettings.logo_path ?? settings.logo_path,
+      messenger_url:
+        snapshot.storeSettings.messenger_url || settings.messenger_url,
+      sms_number: snapshot.storeSettings.sms_number || settings.sms_number,
+      sms_number_secondary:
+        snapshot.storeSettings.sms_number_secondary ||
+        settings.sms_number_secondary,
+    };
+
+    renderOrderReceiptDataUrl({
+      order: snapshot.order,
+      items: snapshot.items,
+      storeSettings: effectiveStoreSettings,
+    })
+      .then((dataUrl) => {
+        if (!cancelled) {
+          setReceiptDataUrl(dataUrl);
+        }
+      })
+      .catch(() => {
+        // Preview generation may be unavailable in restricted environments; button retry handles gracefully.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setGeneratingReceipt(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [snapshot, settings]);
 
   if (!isHydrated) {
     return (
@@ -63,7 +122,10 @@ export function OrderConfirmationActions({
       <section className="space-y-6 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-6 sm:p-8">
         <div className="space-y-2">
           <span className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-muted)] px-3 py-1 text-sm font-bold text-[var(--color-foreground)]">
-            <Info className="h-4 w-4 text-[var(--color-accent)]" aria-hidden={true} />
+            <Info
+              className="h-4 w-4 text-[var(--color-accent)]"
+              aria-hidden={true}
+            />
             <span>Kumpirmasyon ng Order</span>
           </span>
           <h1 className="text-2xl font-bold text-[var(--color-foreground)] sm:text-3xl">
@@ -91,7 +153,7 @@ export function OrderConfirmationActions({
 
           <Link
             href="/"
-            className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#E7E5E4]"
+            className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] px-5 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[#EDE5D6]"
           >
             <Store className="h-5 w-5" aria-hidden={true} />
             <span>Bumalik sa Tindahan</span>
@@ -105,6 +167,7 @@ export function OrderConfirmationActions({
           <SellerContactButtons
             messengerUrl={settings.messenger_url}
             smsNumber={settings.sms_number}
+            smsNumberSecondary={settings.sms_number_secondary}
             smsMessage={`Magandang araw po! Tungkol po ito sa order ko na may Order Code: ${normalizedCode}.`}
           />
         </div>
@@ -115,12 +178,71 @@ export function OrderConfirmationActions({
   const { order, items, storeSettings } = snapshot;
   const messengerUrl = storeSettings.messenger_url || settings.messenger_url;
   const smsNumber = storeSettings.sms_number || settings.sms_number;
+  const smsNumberSecondary =
+    storeSettings.sms_number_secondary || settings.sms_number_secondary;
   const storeName = storeSettings.store_name || settings.store_name;
+  const logoPath = storeSettings.logo_path ?? settings.logo_path;
   const lbcNote = storeSettings.lbc_checkout_note || settings.lbc_checkout_note;
-  const pickupAddress = storeSettings.pickup_address || settings.pickup_address;
-  const pickupHours = storeSettings.pickup_hours || settings.pickup_hours;
 
   const smsPrefill = `Magandang araw po! Ito po ang bagong order ko (${order.order_code}). Pangalan: ${order.buyer_name}.`;
+
+  const ensureReceiptDataUrl = async (): Promise<string | null> => {
+    if (receiptDataUrl) {
+      return receiptDataUrl;
+    }
+    setGeneratingReceipt(true);
+    try {
+      const generated = await renderOrderReceiptDataUrl({
+        order,
+        items,
+        storeSettings: {
+          ...storeSettings,
+          store_name: storeName,
+          logo_path: logoPath,
+          messenger_url: messengerUrl,
+          sms_number: smsNumber,
+          sms_number_secondary: smsNumberSecondary,
+        },
+      });
+      setReceiptDataUrl(generated);
+      return generated;
+    } catch {
+      return null;
+    } finally {
+      setGeneratingReceipt(false);
+    }
+  };
+
+  const handleSaveOrShareReceipt = async (preferShare = false) => {
+    setReceiptStatusMessage(null);
+    const dataUrl = await ensureReceiptDataUrl();
+    if (!dataUrl) {
+      setReceiptStatusMessage(
+        "Hindi ma-generate ang larawan ng resibo sa browser na ito. Puwedeng gamitin ang 'Kopyahin ang Order Details'."
+      );
+      return;
+    }
+
+    const outcome = await downloadOrShareReceiptPng({
+      dataUrl,
+      orderCode: order.order_code,
+      preferShare,
+    });
+
+    if (outcome === "shared") {
+      setReceiptStatusMessage(
+        "Nabuksan ang share menu — piliin ang Save Image / Gallery para ma-save ang resibo."
+      );
+    } else if (outcome === "downloaded") {
+      setReceiptStatusMessage(
+        "Na-download na ang resibo bilang larawan (PNG)! Puwede ring i-long-press ang preview sa ibaba."
+      );
+    } else {
+      setReceiptStatusMessage(
+        "Pindutin nang matagal ang larawan ng resibo sa ibaba para i-save sa Photos."
+      );
+    }
+  };
 
   const handleCopyDetails = async () => {
     const text = buildOrderCopyText(order, items, storeName);
@@ -136,16 +258,24 @@ export function OrderConfirmationActions({
 
   return (
     <div className="space-y-6">
-      {/* Big Confirmation Header & Order Code */}
+      {/* Big Confirmation Header, Order Code, & Receipt Image Controls */}
       <section className="space-y-5 rounded-2xl border-2 border-[var(--color-success)] bg-[var(--color-card)] p-6 sm:p-8">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-success)] px-3.5 py-1.5 text-sm font-bold text-[var(--color-on-success)]">
-            <CheckCircle2 className="h-4 w-4" aria-hidden={true} />
-            <span>Natanggap ang Order</span>
-          </span>
-          <span className="inline-flex items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-1 text-sm font-bold text-[var(--color-foreground)]">
-            {ORDER_STATUS_LABELS[order.status]}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-success)] px-3.5 py-1.5 text-sm font-bold text-[var(--color-on-success)]">
+              <CheckCircle2 className="h-4 w-4" aria-hidden={true} />
+              <span>Natanggap ang Order</span>
+            </span>
+            <span className="inline-flex items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-1 text-sm font-bold text-[var(--color-foreground)]">
+              {ORDER_STATUS_LABELS[order.status]}
+            </span>
+          </div>
+
+          <StoreEmblem
+            logoPath={logoPath}
+            alt={`${storeName} emblem`}
+            size="md"
+          />
         </div>
 
         <div className="space-y-2">
@@ -153,13 +283,14 @@ export function OrderConfirmationActions({
             Salamat sa iyong order, {order.buyer_name}!
           </h1>
           <p className="text-[17px] text-[var(--color-muted-foreground)]">
-            I-save o i-screenshot ang iyong Order Code sa ibaba. Gagamitin ito
-            kasama ng huling 4 na numero ng iyong mobile number sa pag-track.
+            I-save ang larawan ng iyong resibo o i-screenshot ang iyong Order
+            Code sa ibaba. Gagamitin ito kasama ng huling 4 na numero ng iyong
+            mobile number sa pag-track.
           </p>
         </div>
 
-        <div className="rounded-2xl border-2 border-[var(--color-accent)] bg-[var(--color-muted)] p-5 text-center sm:text-left">
-          <p className="text-sm font-bold uppercase tracking-wide text-[var(--color-accent)]">
+        <div className="rounded-2xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-5 text-center sm:text-left">
+          <p className="text-sm font-bold uppercase tracking-wide text-[var(--color-gold)]">
             Iyong Order Code
           </p>
           <p className="mt-1 font-[family-name:var(--font-heading)] text-3xl font-bold tracking-wider text-[var(--color-foreground)] tabular-nums sm:text-4xl">
@@ -167,13 +298,39 @@ export function OrderConfirmationActions({
           </p>
         </div>
 
-        {/* 1-Tap Action Buttons */}
+        {/* 1-Tap Receipt Save / Share / Copy / Track Buttons */}
         <div className="space-y-3 pt-1">
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
+              onClick={() => handleSaveOrShareReceipt(false)}
+              disabled={generatingReceipt}
+              className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-xl bg-[var(--color-accent)] px-6 text-base font-bold text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <ImageDown className="h-5 w-5 shrink-0" aria-hidden={true} />
+              <span>
+                {generatingReceipt && !receiptDataUrl
+                  ? "Ginagawa ang Resibo..."
+                  : "I-save ang Resibo (Larawan)"}
+              </span>
+            </button>
+
+            {canShareFiles ? (
+              <button
+                type="button"
+                onClick={() => handleSaveOrShareReceipt(true)}
+                disabled={generatingReceipt}
+                className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] px-5 text-base font-bold text-[var(--color-gold)] transition-colors hover:bg-[#FDE68A] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Share2 className="h-5 w-5 shrink-0" aria-hidden={true} />
+                <span>I-share / I-save sa Gallery</span>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
               onClick={handleCopyDetails}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl bg-[var(--color-primary)] px-5 text-base font-bold text-[var(--color-on-primary)] transition-colors hover:bg-[#292524]"
+              className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-xl bg-[var(--color-primary)] px-5 text-base font-bold text-[var(--color-on-primary)] transition-colors hover:bg-[#292524]"
             >
               {copied ? (
                 <>
@@ -190,16 +347,41 @@ export function OrderConfirmationActions({
 
             <Link
               href={trackHref}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-xl border-2 border-[var(--color-accent)] bg-[var(--color-card)] px-5 text-base font-bold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-muted)]"
+              className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-card)] px-5 text-base font-bold text-[var(--color-foreground)] transition-colors hover:bg-[var(--color-muted)]"
             >
               <PackageSearch className="h-5 w-5 shrink-0" aria-hidden={true} />
               <span>I-track ang Order</span>
             </Link>
           </div>
 
+          {receiptStatusMessage ? (
+            <p
+              role="status"
+              className="rounded-xl border border-[var(--color-success)] bg-[#F0FDF4] px-4 py-2.5 text-sm font-semibold text-[#14532D]"
+            >
+              {receiptStatusMessage}
+            </p>
+          ) : null}
+
+          {receiptDataUrl ? (
+            <div className="space-y-2.5 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-muted)] p-4">
+              <p className="text-sm font-bold text-[var(--color-foreground)]">
+                Pindutin nang matagal ang larawan para i-save sa Photos
+              </p>
+              <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-white p-2">
+                <img
+                  src={receiptDataUrl}
+                  alt={`Resibo ng order ${order.order_code}`}
+                  className="mx-auto h-auto w-full max-w-md rounded-lg"
+                />
+              </div>
+            </div>
+          ) : null}
+
           <SellerContactButtons
             messengerUrl={messengerUrl}
             smsNumber={smsNumber}
+            smsNumberSecondary={smsNumberSecondary}
             smsMessage={smsPrefill}
           />
         </div>
@@ -273,7 +455,7 @@ export function OrderConfirmationActions({
 
         <section className="space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6 lg:col-span-5">
           <h2 className="border-b border-[var(--color-border)] pb-3 text-xl font-bold text-[var(--color-foreground)]">
-            Buod ng Bayad at Pagkuha
+            Buod ng Bayad at LBC Padala
           </h2>
 
           <dl className="space-y-2.5 text-base">
@@ -289,7 +471,7 @@ export function OrderConfirmationActions({
             {order.fulfillment_method === "cod" && order.delivery_address ? (
               <div className="flex items-start justify-between gap-3">
                 <dt className="font-semibold text-[var(--color-muted-foreground)]">
-                  Address:
+                  Delivery Address:
                 </dt>
                 <dd className="text-right font-semibold text-[var(--color-foreground)]">
                   {order.delivery_address}
@@ -297,20 +479,14 @@ export function OrderConfirmationActions({
               </div>
             ) : null}
 
-            {order.fulfillment_method === "cop" && pickupAddress ? (
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3 text-sm">
-                <p className="flex items-start gap-2 font-bold text-[var(--color-foreground)]">
-                  <MapPin
-                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-accent)]"
-                    aria-hidden={true}
-                  />
-                  <span>{pickupAddress}</span>
-                </p>
-                {pickupHours ? (
-                  <p className="mt-1 text-[var(--color-muted-foreground)]">
-                    {pickupHours}
-                  </p>
-                ) : null}
+            {order.fulfillment_method === "cop" && order.pickup_note ? (
+              <div className="flex items-start justify-between gap-3">
+                <dt className="font-semibold text-[var(--color-muted-foreground)]">
+                  LBC Branch (COP):
+                </dt>
+                <dd className="text-right font-bold text-[var(--color-foreground)]">
+                  {order.pickup_note}
+                </dd>
               </div>
             ) : null}
 
@@ -352,6 +528,17 @@ export function OrderConfirmationActions({
               </dd>
             </div>
 
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <dt className="font-semibold text-[var(--color-muted-foreground)]">
+                LBC / Shipping Fee:
+              </dt>
+              <dd className="text-right font-bold text-[var(--color-foreground)] tabular-nums">
+                {order.delivery_fee !== null
+                  ? formatPhp(order.delivery_fee)
+                  : "Hindi pa kasama"}
+              </dd>
+            </div>
+
             {order.deposit_required !== null ? (
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="font-bold text-[var(--color-accent)]">
@@ -374,11 +561,11 @@ export function OrderConfirmationActions({
           </dl>
 
           {order.payment_mode === "for_quote_pending" ? (
-            <p className="rounded-xl border border-[var(--color-warning)] bg-[#FFFBEB] p-3 text-sm font-semibold text-[#92400E]">
+            <p className="rounded-xl border border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-3 text-sm font-semibold text-[var(--color-foreground)]">
               Ire-review muna ng seller ang iyong custom request at magse-send
               ng final presyo bago magbayad.
             </p>
-          ) : order.fulfillment_method === "cod" && lbcNote ? (
+          ) : lbcNote ? (
             <p className="rounded-xl border border-[var(--color-border)] bg-[var(--color-muted)] p-3 text-sm text-[var(--color-muted-foreground)]">
               {lbcNote}
             </p>

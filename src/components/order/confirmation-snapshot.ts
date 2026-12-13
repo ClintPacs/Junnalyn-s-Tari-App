@@ -10,8 +10,10 @@ export const ORDER_CONFIRM_STORAGE_PREFIX = "gg_order_confirm_";
 
 export interface OrderConfirmationContactSnapshot {
   store_name: string;
+  logo_path?: string | null;
   messenger_url: string;
   sms_number: string;
+  sms_number_secondary: string;
   pickup_address: string;
   pickup_hours: string;
   pickup_instructions: string;
@@ -34,8 +36,10 @@ export function extractConfirmationContactSnapshot(
 ): OrderConfirmationContactSnapshot {
   return {
     store_name: settings.store_name,
+    logo_path: settings.logo_path,
     messenger_url: settings.messenger_url,
     sms_number: settings.sms_number,
+    sms_number_secondary: settings.sms_number_secondary,
     pickup_address: settings.pickup_address,
     pickup_hours: settings.pickup_hours,
     pickup_instructions: settings.pickup_instructions,
@@ -125,15 +129,15 @@ export function buildOrderCopyText(
   });
 
   return [
-    `${storeName || "Lyn's Tari"} — Detalye ng Order`,
+    `${storeName || "Mollaneda Tari"} — Detalye ng Order`,
     `Order Code: ${order.order_code}`,
     `Pangalan: ${order.buyer_name}`,
     `Paraan: ${FULFILLMENT_METHOD_LABELS[order.fulfillment_method]}`,
     ...(order.fulfillment_method === "cod" && order.delivery_address
-      ? [`Address: ${order.delivery_address}`]
+      ? [`Delivery Address: ${order.delivery_address}`]
       : []),
     ...(order.fulfillment_method === "cop" && order.pickup_note
-      ? [`Pickup Note: ${order.pickup_note}`]
+      ? [`LBC Branch (COP): ${order.pickup_note}`]
       : []),
     "",
     "Mga Item:",

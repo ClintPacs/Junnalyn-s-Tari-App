@@ -1,16 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   FileText,
   Info,
   PackageCheck,
   PackageSearch,
   Truck,
+  X,
   XCircle,
 } from "lucide-react";
 import { SellerContactButtons } from "@/components/order/SellerContactButtons";
@@ -19,6 +21,12 @@ import {
   formatPhp,
   ORDER_STATUS_LABELS,
 } from "@/lib/domain/tagalog";
+import {
+  loadRecentOrders,
+  removeRecentOrder,
+  saveRecentOrder,
+  type RecentOrderEntry,
+} from "@/lib/orders/recent-orders";
 import type {
   OrderStatus,
   PaymentStatus,
@@ -69,7 +77,7 @@ function getPaymentBadgeClasses(status: PaymentStatus): string {
     case "deposit_verified":
       return "bg-[var(--color-success)] text-[var(--color-on-success)]";
     case "pending_qr_verification":
-      return "bg-[var(--color-warning)] text-[var(--color-on-warning)]";
+      return "bg-[var(--color-gold)] text-[var(--color-on-warning)]";
     case "reupload_requested":
       return "bg-[var(--color-destructive)] text-[var(--color-on-destructive)]";
     case "unpaid":
@@ -95,6 +103,23 @@ export function OrderTracker({
     null
   );
   const [copiedTracking, setCopiedTracking] = useState(false);
+  const [recentOrders, setRecentOrders] = useState<RecentOrderEntry[]>([]);
+  const last4InputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setRecentOrders(loadRecentOrders());
+  }, []);
+
+  const handleSelectRecentOrder = (entry: RecentOrderEntry) => {
+    setOrderCode(entry.orderCode);
+    setError(null);
+    last4InputRef.current?.focus();
+  };
+
+  const handleRemoveRecentOrder = (codeToRemove: string) => {
+    const updated = removeRecentOrder(codeToRemove);
+    setRecentOrders(updated);
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -142,8 +167,19 @@ export function OrderTracker({
         return;
       }
 
+      const dto = payload as TrackedOrderDTO;
       setOrderCode(normalizedCode);
-      setTrackedOrder(payload as TrackedOrderDTO);
+      setTrackedOrder(dto);
+      setRecentOrders(
+        saveRecentOrder({
+          orderCode: dto.order_code,
+          buyerName: dto.buyer_name,
+          createdAt: dto.created_at,
+          fulfillmentMethod: dto.fulfillment_method,
+          statusLabel: dto.status_label,
+          finalTotal: dto.final_total,
+        })
+      );
     } catch {
       setError(
         "Nagkaroon ng problema sa koneksyon habang hinahanap ang order. Pakisubukan muli."
@@ -172,7 +208,7 @@ export function OrderTracker({
           key: "ready_or_shipped",
           label:
             trackedOrder.fulfillment_method === "cop"
-              ? "Handa sa Pickup"
+              ? "Sa LBC Branch (COP)"
               : "Ipinadala (LBC)",
         },
         { key: "completed", label: "Kumpleto" },
@@ -222,6 +258,70 @@ export function OrderTracker({
 
   return (
     <div className="space-y-6">
+      {/* Recent Orders Shortcut Card (zero PII) */}
+      {recentOrders.length > 0 ? (
+        <section
+          aria-label="Mga Kamakailang Order Mo"
+          className="space-y-3 rounded-2xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-4 sm:p-5"
+        >
+          <div className="flex items-start gap-2.5">
+            <Clock
+              className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-gold)]"
+              aria-hidden={true}
+            />
+            <div>
+              <h2 className="text-lg font-bold text-[var(--color-foreground)]">
+                Mga Kamakailang Order Mo
+              </h2>
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                I-tap ang Order Code para mapunan agad, tapos ilagay ang huling
+                4 na numero ng iyong mobile.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            {recentOrders.map((entry) => {
+              const isSelected = orderCode === entry.orderCode;
+              return (
+                <div
+                  key={entry.orderCode}
+                  className={`inline-flex items-stretch overflow-hidden rounded-xl border-2 bg-[var(--color-card)] ${
+                    isSelected
+                      ? "border-[var(--color-accent)]"
+                      : "border-[var(--color-border)]"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleSelectRecentOrder(entry)}
+                    className="flex min-h-[48px] flex-col items-start justify-center px-3.5 py-2 text-left transition-colors hover:bg-[var(--color-muted)]"
+                  >
+                    <span className="text-base font-bold tracking-wide text-[var(--color-foreground)] tabular-nums">
+                      {entry.orderCode}
+                    </span>
+                    <span className="text-xs font-semibold text-[var(--color-muted-foreground)] tabular-nums">
+                      {entry.fulfillmentMethod === "cop" ? "LBC COP" : "LBC COD"}
+                      {entry.finalTotal !== null
+                        ? ` • ${formatPhp(entry.finalTotal)}`
+                        : ""}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveRecentOrder(entry.orderCode)}
+                    aria-label={`Alisin ang ${entry.orderCode} sa listahan`}
+                    className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center border-l border-[var(--color-border)] text-[var(--color-muted-foreground)] transition-colors hover:bg-[#FEF2F2] hover:text-[var(--color-destructive)]"
+                  >
+                    <X className="h-4 w-4" aria-hidden={true} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       {/* Lookup Form Card */}
       <section className="rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-7">
         <form onSubmit={handleSubmit} noValidate className="space-y-5">
@@ -263,6 +363,7 @@ export function OrderTracker({
                 Halimbawa: kung 0917 123 4567, ilagay ang 4567
               </p>
               <input
+                ref={last4InputRef}
                 id="track-phone-last4"
                 name="last4"
                 type="text"
@@ -392,7 +493,7 @@ export function OrderTracker({
                             {step.label}
                           </span>
                           {isCurrent ? (
-                            <span className="block text-xs font-semibold text-[#FDE68A]">
+                            <span className="block text-xs font-semibold text-[#FEF3C7]">
                               Kasalukuyan
                             </span>
                           ) : null}
@@ -420,15 +521,15 @@ export function OrderTracker({
                   </p>
                   <p className="text-base text-[var(--color-foreground)]">
                     Hiniling ng seller na magpadala ng mas malinaw na screenshot
-                    ng bayad. I-tap ang Messenger o SMS button sa ibaba at
-                    ilakip ang iyong Order Code ({trackedOrder.order_code}).
+                    ng bayad. I-tap ang Facebook o SMS button sa ibaba at ilakip
+                    ang iyong Order Code ({trackedOrder.order_code}).
                   </p>
                 </div>
               </div>
             ) : isAwaitingQuote ? (
-              <div className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-warning)] bg-[#FFFBEB] p-4">
+              <div className="flex items-start gap-3 rounded-xl border-2 border-[var(--color-gold-border)] bg-[var(--color-gold-soft)] p-4">
                 <Info
-                  className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-warning)]"
+                  className="mt-0.5 h-6 w-6 shrink-0 text-[var(--color-gold)]"
                   aria-hidden={true}
                 />
                 <div className="space-y-1">
@@ -453,7 +554,7 @@ export function OrderTracker({
                   </p>
                   <p className="text-base text-[var(--color-foreground)]">
                     Makikita na ang presyo sa ibaba. Kung magpapadala ng
-                    downpayment o bayad via QR, i-send ang receipt sa Messenger
+                    downpayment o bayad via QR, i-send ang receipt sa Facebook
                     o SMS gamit ang mga button sa ibaba.
                   </p>
                 </div>
@@ -479,7 +580,7 @@ export function OrderTracker({
                       onClick={() =>
                         handleCopyTrackingNumber(trackedOrder.tracking_number!)
                       }
-                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-sm font-bold text-[var(--color-foreground)] hover:bg-[#E7E5E4]"
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-4 text-sm font-bold text-[var(--color-foreground)] hover:bg-[#EDE5D6]"
                     >
                       {copiedTracking ? (
                         <>
@@ -545,9 +646,7 @@ export function OrderTracker({
                     Shipping / LBC Fee:
                   </dt>
                   <dd className="text-right font-bold text-[var(--color-foreground)] tabular-nums">
-                    {trackedOrder.fulfillment_method === "cop" ? (
-                      "₱0 (Pickup)"
-                    ) : trackedOrder.shipping_payer === "seller_paid_lbc" ? (
+                    {trackedOrder.shipping_payer === "seller_paid_lbc" ? (
                       <span>
                         {formatPhp(trackedOrder.delivery_fee)}
                         <span className="block text-xs font-semibold text-[var(--color-muted-foreground)]">
@@ -558,10 +657,13 @@ export function OrderTracker({
                       <span>
                         {trackedOrder.delivery_fee !== null
                           ? formatPhp(trackedOrder.delivery_fee)
-                          : "Sa courier"}
+                          : trackedOrder.fulfillment_method === "cop"
+                            ? "Sa LBC Branch"
+                            : "Sa LBC courier"}
                         <span className="block text-xs font-semibold text-[var(--color-muted-foreground)]">
-                          Buyer ang magbabayad direkta sa courier (hindi dagdag
-                          sa total)
+                          {trackedOrder.fulfillment_method === "cop"
+                            ? "Buyer ang magbabayad direkta sa LBC Branch (hindi dagdag sa total)"
+                            : "Buyer ang magbabayad direkta sa courier (hindi dagdag sa total)"}
                         </span>
                       </span>
                     )}
@@ -658,7 +760,7 @@ export function OrderTracker({
           <section
             className={`space-y-3 rounded-2xl border-2 p-5 sm:p-6 ${
               highlightFollowUp
-                ? "border-[var(--color-accent)] bg-[#FFFBEB]"
+                ? "border-[var(--color-gold-border)] bg-[var(--color-gold-soft)]"
                 : "border-[var(--color-border)] bg-[var(--color-card)]"
             }`}
           >
@@ -673,7 +775,8 @@ export function OrderTracker({
                 </h3>
                 <p className="mt-0.5 text-base text-[var(--color-muted-foreground)]">
                   Puwede kang magpadala ng follow-up receipt screenshot sa
-                  Messenger o mag-text direkta sa seller kasama ang Order Code (
+                  Facebook o mag-text direkta sa Mollaneda Tari kasama ang Order
+                  Code (
                   <span className="font-bold text-[var(--color-foreground)] tabular-nums">
                     {trackedOrder.order_code}
                   </span>
@@ -685,6 +788,7 @@ export function OrderTracker({
             <SellerContactButtons
               messengerUrl={settings.messenger_url}
               smsNumber={settings.sms_number}
+              smsNumberSecondary={settings.sms_number_secondary}
               smsMessage={followUpSmsText}
               highlight={highlightFollowUp}
             />

@@ -16,12 +16,18 @@ import { OrderConfirmationActions } from "@/components/order/OrderConfirmationAc
 import { getOrderConfirmationStorageKey } from "@/components/order/confirmation-snapshot";
 import { OrderTracker } from "@/components/track/OrderTracker";
 import * as compressModule from "@/lib/media/compress";
+import * as receiptImageModule from "@/lib/media/receipt-image";
 import {
   CART_STORAGE_KEY,
   type CartItem,
   type CustomTariCartItem,
 } from "@/lib/cart/storage";
 import { DEMO_STORE_SETTINGS } from "@/lib/data/catalog-utils";
+import {
+  loadRecentOrders,
+  RECENT_ORDERS_STORAGE_KEY,
+  saveRecentOrder,
+} from "@/lib/orders/recent-orders";
 import type {
   Order,
   OrderItem,
@@ -43,8 +49,8 @@ const SAMPLE_QR_CODES: PaymentQrCode[] = [
   {
     id: "qr-1",
     label: "GCash",
-    account_name: "Ramon Pandayan",
-    account_number: "09171234567",
+    account_name: "Lyn Mollaneda",
+    account_number: "09325744332",
     image_path: "/icons/icon-192.svg",
     is_active: true,
     sort_order: 1,
@@ -61,14 +67,13 @@ const CUSTOM_TARI_CART_ITEM: CustomTariCartItem = {
     "20000000-0000-4000-8000-000000000014",
     "20000000-0000-4000-8000-000000000022",
     "20000000-0000-4000-8000-000000000032",
-    "20000000-0000-4000-8000-000000000042",
   ],
   specs: {
     curve: "Double Slasher",
     length: '3.0"',
     steel: "Spring Steel",
     ring: "May Ring — Standard Size",
-    finish: "Finish / Handa na sa Laban",
+    finish: "Finish Garol",
   },
   unitPrice: 2000,
   quantity: 1,
@@ -81,12 +86,12 @@ const MIXED_CART_ITEMS: CartItem[] = [
     itemType: "catalog",
     productId: "10000000-0000-4000-8000-000000000101",
     slug: "rough-garol",
-    title: 'Rough Garol 3" Molye',
+    title: 'Pre-Cut Blade 3" Molye',
     category: "pre_cut_blade",
     unitPrice: 500,
     quantity: 2,
     imagePath: null,
-    specsSummary: 'Rough Garol • 3.0" • Molye • Walang Ring',
+    specsSummary: 'Pre-Cut / Rough • 3.0" • Molye • Walang Ring',
   },
   CUSTOM_TARI_CART_ITEM,
 ];
@@ -120,13 +125,23 @@ const SAMPLE_SAVED_ORDER: Order = {
   updated_at: "2026-12-13T04:00:00Z",
 };
 
+const SAMPLE_SAVED_COP_ORDER: Order = {
+  ...SAMPLE_SAVED_ORDER,
+  id: "ord-cop-2",
+  order_code: "GG-2612-LBC2",
+  fulfillment_method: "cop",
+  delivery_address: null,
+  pickup_note: "LBC SM Calamba",
+  payment_mode: "qr_deposit_plus_cop",
+};
+
 const SAMPLE_SAVED_ITEMS: OrderItem[] = [
   {
     id: "oi-1",
     order_id: "ord-1",
     item_type: "catalog",
     product_id: "10000000-0000-4000-8000-000000000101",
-    title_snapshot: 'Rough Garol 3" Molye',
+    title_snapshot: 'Pre-Cut Blade 3" Molye',
     unit_price_snapshot: 500,
     quantity: 2,
     custom_specs_json: null,
@@ -136,7 +151,7 @@ const SAMPLE_SAVED_ITEMS: OrderItem[] = [
   },
 ];
 
-describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", () => {
+describe("Task 4 UI: 3-step LBC CheckoutForm, Canvas PNG OrderConfirmationActions, and OrderTracker", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -148,7 +163,7 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     cleanup();
   });
 
-  it("enforces deposit_required_for_custom, requires QR proof, and saves confirmation snapshot on submit", async () => {
+  it("walks through the 3-step LBC checkout wizard, validates Step 1 & Step 2 (COD/COP Branch), preserves inputs on Bumalik, and saves recent order on 201", async () => {
     window.localStorage.setItem(
       CART_STORAGE_KEY,
       JSON.stringify(MIXED_CART_ITEMS)
@@ -181,13 +196,57 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     );
 
     await waitFor(() => {
-      expect(screen.getByText("1. Detalye ng Umorder")).toBeTruthy();
+      expect(screen.getByText(/Hakbang 1 ng 3/i)).toBeTruthy();
     });
 
-    // Spec §5.1 LBC notice visible
-    expect(
-      screen.getByText(/Hindi pa kasama ang LBC shipping fee sa total/i)
-    ).toBeTruthy();
+    // Step 1 validation blocks advancing (and Enter key submit cannot bypass Step 1)
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    expect(screen.getByText(/Hakbang 1 ng 3/i)).toBeTruthy();
+    expect(screen.getByText(/Ilagay ang iyong buong pangalan/i)).toBeTruthy();
+    expect(screen.getByText(/Maglagay ng tamang PH mobile number/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Buong Pangalan/i), {
+      target: { value: "Mang Ramon Cruz" },
+    });
+    fireEvent.change(screen.getByLabelText(/Mobile Number/i), {
+      target: { value: "0917 123 4567" },
+    });
+    fireEvent.change(screen.getByLabelText(/Pangalan sa Facebook/i), {
+      target: { value: "Ramon Cruz FB" },
+    });
+
+    // Submit form via Enter key on Step 1 -> advances cleanly to Step 2 instead of submitting order
+    fireEvent.submit(document.querySelector("form")!);
+
+    expect(screen.getByText(/Hakbang 2 ng 3/i)).toBeTruthy();
+    expect(screen.getByText(/LBC Cash on Delivery \(Door-to-Door\)/i)).toBeTruthy();
+    expect(screen.getByText(/LBC Cash on Pickup \(LBC Branch\)/i)).toBeTruthy();
+    // Never show old workshop pickup copy or ₱0 (Pick-up)
+    expect(screen.queryByText(/Pick-up nang personal sa pandayan/i)).toBeNull();
+    expect(screen.queryByText(/₱0 \(Pick-?up\)/i)).toBeNull();
+
+    // Test LBC COP Branch validation on Step 2
+    fireEvent.click(
+      screen.getByRole("button", { name: /LBC Cash on Pickup \(LBC Branch\)/i })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    expect(screen.getByText(/Hakbang 2 ng 3/i)).toBeTruthy();
+    expect(screen.getByText(/Paki-lagay ang napiling LBC Branch/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Pangalan ng LBC Branch/i), {
+      target: { value: "LBC SM Calamba" },
+    });
+
+    // Also switch to COD, enter address, advance to Step 3, then test Bumalik retention
+    fireEvent.click(
+      screen.getByRole("button", { name: /LBC Cash on Delivery \(Door-to-Door\)/i })
+    );
+    fireEvent.change(screen.getByLabelText(/Kumpletong Delivery Address/i), {
+      target: { value: "Brgy. San Isidro, Lipa City, Batangas" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    expect(screen.getByText(/Hakbang 3 ng 3/i)).toBeTruthy();
 
     // Cash option is disabled when deposit_required_for_custom = true
     const cashButton = screen.getByRole("button", {
@@ -203,21 +262,10 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     expect(screen.getAllByText(/₱2,000/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /I-download ang QR/i })).toBeTruthy();
 
-    // Fill buyer details & address, omit receipt and reference -> blocked inline
-    fireEvent.change(screen.getByLabelText(/Buong Pangalan/i), {
-      target: { value: "Mang Ramon Cruz" },
-    });
-    fireEvent.change(screen.getByLabelText(/Mobile Number/i), {
-      target: { value: "0917 123 4567" },
-    });
-    fireEvent.change(screen.getByLabelText(/Kumpletong Delivery Address/i), {
-      target: { value: "Brgy. San Isidro, Lipa City, Batangas" },
-    });
-
+    // Missing proof blocks submission on Step 3
     fireEvent.click(
       screen.getByRole("button", { name: /I-confirm at Ipadala ang Order/i })
     );
-
     expect(
       screen.getByText(
         /Mag-upload ng screenshot ng receipt o maglagay ng Reference Number/i
@@ -225,10 +273,35 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     ).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    // Enter reference number and submit -> calls POST /api/orders, stores snapshot, clears cart, navigates
+    // Enter reference, click Bumalik twice to Step 1, verify inputs preserved, return to Step 3
     fireEvent.change(screen.getByLabelText(/Reference Number ng Bayad/i), {
       target: { value: "GCASH-112233" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /Bumalik/i }));
+    expect(screen.getByText(/Hakbang 2 ng 3/i)).toBeTruthy();
+    expect(
+      (screen.getByLabelText(/Kumpletong Delivery Address/i) as HTMLTextAreaElement)
+        .value
+    ).toBe("Brgy. San Isidro, Lipa City, Batangas");
+
+    fireEvent.click(screen.getByRole("button", { name: /Bumalik/i }));
+    expect(screen.getByText(/Hakbang 1 ng 3/i)).toBeTruthy();
+    expect(
+      (screen.getByLabelText(/Buong Pangalan/i) as HTMLInputElement).value
+    ).toBe("Mang Ramon Cruz");
+    expect(
+      (screen.getByLabelText(/Mobile Number/i) as HTMLInputElement).value
+    ).toBe("0917 123 4567");
+
+    // Return to Step 3 and verify payment reference stayed intact
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    expect(screen.getByText(/Hakbang 3 ng 3/i)).toBeTruthy();
+    expect(
+      (screen.getByLabelText(/Reference Number ng Bayad/i) as HTMLInputElement)
+        .value
+    ).toBe("GCASH-112233");
+
     fireEvent.click(
       screen.getByRole("button", { name: /I-confirm at Ipadala ang Order/i })
     );
@@ -245,7 +318,9 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     const sentPayload = JSON.parse(String(calledInit.body)) as {
       requestedPaymentChoice: string;
       paymentReference: string;
+      fulfillmentMethod: string;
     };
+    expect(sentPayload.fulfillmentMethod).toBe("cod");
     expect(sentPayload.requestedPaymentChoice).toBe("qr_deposit");
     expect(sentPayload.paymentReference).toBe("GCASH-112233");
 
@@ -260,14 +335,22 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     ).toBeTruthy();
     expect(window.localStorage.getItem(CART_STORAGE_KEY)).toBe("[]");
 
-    // Calm redirecting state shown instead of empty-cart flash
+    // Recent orders saved in localStorage without PII
+    const recent = loadRecentOrders();
+    expect(recent).toHaveLength(1);
+    expect(recent[0].orderCode).toBe("GG-2612-K9P2");
+    expect(recent[0].buyerName).toBe("Mang Ramon Cruz");
+    const rawRecent = window.localStorage.getItem(RECENT_ORDERS_STORAGE_KEY) ?? "";
+    expect(rawRecent).not.toContain("09171234567");
+    expect(rawRecent).not.toContain("Lipa City");
+
     expect(
       screen.getByText(/Natanggap ang order, binubuksan ang detalye/i)
     ).toBeTruthy();
     expect(screen.queryByText(/Walang laman ang iyong cart/i)).toBeNull();
   });
 
-  it("shows For Quote deferral notice in CheckoutForm when cart has a quote item", async () => {
+  it("shows For Quote deferral notice in CheckoutForm Step 3 when cart has a quote item", async () => {
     const quoteCart: CartItem[] = [
       {
         ...CUSTOM_TARI_CART_ITEM,
@@ -284,11 +367,25 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     );
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/Pa-quote muna sa Seller \(Walang Bayad Ngayon\)/i)
-      ).toBeTruthy();
+      expect(screen.getByText(/Hakbang 1 ng 3/i)).toBeTruthy();
     });
 
+    fireEvent.change(screen.getByLabelText(/Buong Pangalan/i), {
+      target: { value: "Mang Ramon Cruz" },
+    });
+    fireEvent.change(screen.getByLabelText(/Mobile Number/i), {
+      target: { value: "0917 123 4567" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+
+    fireEvent.change(screen.getByLabelText(/Kumpletong Delivery Address/i), {
+      target: { value: "Brgy. San Isidro, Lipa City, Batangas" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+
+    expect(
+      screen.getByText(/Pa-quote muna sa Seller \(Walang Bayad Ngayon\)/i)
+    ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: /Full Payment via Bank/i })
     ).toBeNull();
@@ -297,11 +394,19 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     ).toBeTruthy();
   });
 
-  it("renders OrderConfirmationActions from sessionStorage and handles missing snapshot privately", async () => {
-    // Missing snapshot case -> does NOT expose details, links to /track?code=...
+  it("renders OrderConfirmationActions with PNG receipt Save/Share, preview box, LBC Branch (COP), and dual owner contacts", async () => {
+    vi.spyOn(receiptImageModule, "renderOrderReceiptDataUrl").mockResolvedValue(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    );
+    const downloadSpy = vi
+      .spyOn(receiptImageModule, "downloadOrShareReceiptPng")
+      .mockResolvedValue("downloaded");
+    vi.spyOn(receiptImageModule, "canShareReceiptFile").mockReturnValue(true);
+
+    // Missing snapshot case -> does NOT expose details, links to /track?code=..., shows dual contacts
     const { unmount } = render(
       <OrderConfirmationActions
-        orderCode="GG-2612-K9P2"
+        orderCode="GG-2612-LBC2"
         settings={DEMO_STORE_SETTINGS}
       />
     );
@@ -313,12 +418,14 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
       name: /I-track ang Order/i,
     });
     expect(trackFallbackLink.getAttribute("href")).toBe(
-      "/track?code=GG-2612-K9P2"
+      "/track?code=GG-2612-LBC2"
     );
+    expect(screen.getByText("0932 574 4332")).toBeTruthy();
+    expect(screen.getByText("0916 298 3019")).toBeTruthy();
 
     unmount();
 
-    // Present snapshot case -> renders Order Code, Copy, Messenger, SMS, and Track
+    // Present COP snapshot case -> renders PNG Save button, Share button, preview box, LBC Branch (COP), and dual contacts
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: writeTextMock },
@@ -326,9 +433,9 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     });
 
     window.sessionStorage.setItem(
-      getOrderConfirmationStorageKey("GG-2612-K9P2"),
+      getOrderConfirmationStorageKey("GG-2612-LBC2"),
       JSON.stringify({
-        order: SAMPLE_SAVED_ORDER,
+        order: SAMPLE_SAVED_COP_ORDER,
         items: SAMPLE_SAVED_ITEMS,
         storeSettings: DEMO_STORE_SETTINGS,
         savedAt: "2026-12-13T04:00:00Z",
@@ -337,15 +444,46 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
 
     render(
       <OrderConfirmationActions
-        orderCode="GG-2612-K9P2"
+        orderCode="GG-2612-LBC2"
         settings={DEMO_STORE_SETTINGS}
       />
     );
 
     await waitFor(() => {
-      expect(screen.getByText("GG-2612-K9P2")).toBeTruthy();
+      expect(screen.getByText("GG-2612-LBC2")).toBeTruthy();
     });
 
+    // Receipt preview box & Save/Share buttons
+    await waitFor(() => {
+      expect(
+        screen.getByAltText(/Resibo ng order GG-2612-LBC2/i)
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getByText(/Pindutin nang matagal ang larawan para i-save sa Photos/i)
+    ).toBeTruthy();
+
+    const saveReceiptBtn = screen.getByRole("button", {
+      name: /I-save ang Resibo \(Larawan\)/i,
+    });
+    fireEvent.click(saveReceiptBtn);
+    await waitFor(() => {
+      expect(downloadSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderCode: "GG-2612-LBC2",
+        })
+      );
+    });
+
+    expect(
+      screen.getByRole("button", { name: /I-share \/ I-save sa Gallery/i })
+    ).toBeTruthy();
+
+    // LBC Branch (COP) label shown
+    expect(screen.getByText("LBC Branch (COP):")).toBeTruthy();
+    expect(screen.getByText("LBC SM Calamba")).toBeTruthy();
+
+    // Copy Details works and contains LBC Branch (COP)
     fireEvent.click(
       screen.getByRole("button", { name: /Kopyahin ang Order Details/i })
     );
@@ -353,33 +491,53 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
       expect(writeTextMock).toHaveBeenCalledTimes(1);
       expect(screen.getByText("Nakopya na!")).toBeTruthy();
     });
-    expect(writeTextMock.mock.calls[0][0]).toContain("GG-2612-K9P2");
+    expect(writeTextMock.mock.calls[0][0]).toContain("GG-2612-LBC2");
+    expect(writeTextMock.mock.calls[0][0]).toContain("LBC Branch (COP): LBC SM Calamba");
 
-    const smsLink = screen.getByRole("link", { name: /Mag-text \(SMS\)/i });
-    expect(smsLink.getAttribute("href")).toContain("sms:+639325744332");
-    expect(smsLink.getAttribute("href")).toContain("GG-2612-K9P2");
+    // Dual owner contact buttons
+    expect(screen.getByText("0932 574 4332")).toBeTruthy();
+    expect(screen.getByText("0916 298 3019")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: /Tawag.*0932 574 4332/i })
+        .getAttribute("href")
+    ).toBe("tel:+639325744332");
+    expect(
+      screen
+        .getByRole("link", { name: /Text.*0916 298 3019/i })
+        .getAttribute("href")
+    ).toContain("sms:+639162983019");
   });
 
-  it("renders read-only OrderTracker result with status steps, LBC tracking, seller note, and re-upload prompt", async () => {
-    const trackedDto: TrackedOrderDTO = {
-      order_code: "GG-2612-K9P2",
+  it("renders Recent Orders shortcuts on OrderTracker, shows real LBC shipping fee on COP orders (never ₱0 Pickup), and preserves strict PII boundary", async () => {
+    saveRecentOrder({
+      orderCode: "GG-2612-COP9",
+      buyerName: "Mang Ramon Cruz",
+      createdAt: "2026-12-13T03:00:00Z",
+      fulfillmentMethod: "cop",
+      statusLabel: "Handa na sa LBC Branch (COP)",
+      finalTotal: 2220,
+    });
+
+    const copTrackedDto: TrackedOrderDTO = {
+      order_code: "GG-2612-COP9",
       buyer_name: "Mang Ramon Cruz",
-      fulfillment_method: "cod",
+      fulfillment_method: "cop",
       shipping_payer: "seller_paid_lbc",
-      payment_mode: "qr_deposit_plus_cod",
+      payment_mode: "qr_deposit_plus_cop",
       payment_status: "reupload_requested",
-      status: "shipped",
-      status_label: "Ipinadala na (Shipped)",
+      status: "ready_for_pickup",
+      status_label: "Handa na sa LBC Branch (COP)",
       payment_status_label: "Paki-send ulit ng Receipt sa Messenger/SMS",
-      payment_mode_label: "Partial QR Downpayment + COD",
+      payment_mode_label: "QR Downpayment + Balanse sa LBC Branch (COP)",
       items_subtotal: 2000,
       deposit_required: 1000,
-      delivery_fee: 250,
+      delivery_fee: 220,
       amount_paid: 1000,
-      final_total: 2250,
-      balance_due: 1250,
+      final_total: 2220,
+      balance_due: 1220,
       tracking_number: "LBC-998877",
-      seller_note: "Naipadala na sa LBC kaninang umaga.",
+      seller_note: "Nasa LBC branch na po.",
       created_at: "2026-12-13T04:00:00Z",
       updated_at: "2026-12-13T06:00:00Z",
       items: [
@@ -395,20 +553,41 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
       ],
     };
 
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(trackedDto), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      })
-    );
+    const copBuyerDirectDto: TrackedOrderDTO = {
+      ...copTrackedDto,
+      order_code: "GG-2612-COP8",
+      shipping_payer: "buyer_direct",
+      delivery_fee: null,
+      final_total: 2000,
+      balance_due: 1000,
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(copTrackedDto), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(copBuyerDirectDto), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
     vi.stubGlobal("fetch", fetchMock);
 
-    render(
-      <OrderTracker initialCode="gg-2612-k9p2" settings={DEMO_STORE_SETTINGS} />
-    );
+    render(<OrderTracker initialCode="" settings={DEMO_STORE_SETTINGS} />);
+
+    // Recent Orders pill is visible and tapping it fills Order Code
+    const recentChip = await screen.findByRole("button", {
+      name: /^GG-2612-COP9/i,
+    });
+    fireEvent.click(recentChip);
 
     const codeInput = screen.getByLabelText(/Order Code/i) as HTMLInputElement;
-    expect(codeInput.value).toBe("GG-2612-K9P2");
+    expect(codeInput.value).toBe("GG-2612-COP9");
 
     fireEvent.change(screen.getByLabelText(/Huling 4 na Numero ng Mobile/i), {
       target: { value: "4567" },
@@ -421,10 +600,43 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
       expect(screen.getByText("LBC-998877")).toBeTruthy();
     });
 
-    expect(screen.getByText("Naipadala na sa LBC kaninang umaga.")).toBeTruthy();
-    expect(screen.getByText(/Paki-send ulit ng QR Receipt Screenshot/i)).toBeTruthy();
-    expect(screen.getByText("₱2,250")).toBeTruthy();
-    expect(screen.getByText("₱1,250")).toBeTruthy();
+    // Real LBC shipping fee shown on COP order (NEVER "₱0 (Pickup)")
+    expect(screen.queryByText(/₱0\s*\(Pick-?up\)/i)).toBeNull();
+    expect(screen.getByText("₱220")).toBeTruthy();
+    expect(screen.getByText("₱2,220")).toBeTruthy();
+    expect(screen.getByText("₱1,220")).toBeTruthy();
+    expect(screen.getByText("Nasa LBC branch na po.")).toBeTruthy();
+    expect(
+      screen.getByText(/Paki-send ulit ng QR Receipt Screenshot/i)
+    ).toBeTruthy();
+
+    // Buyer-direct COP order also never shows "₱0 (Pickup)"
+    fireEvent.change(codeInput, { target: { value: "GG-2612-COP8" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Hanapin ang Order/i })
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Sa LBC Branch")).toBeTruthy();
+    });
+    expect(screen.queryByText(/₱0\s*\(Pick-?up\)/i)).toBeNull();
+    expect(loadRecentOrders().map((o) => o.orderCode)).toEqual([
+      "GG-2612-COP8",
+      "GG-2612-COP9",
+    ]);
+
+    // Removing a recent order chip updates the shortcut bar and localStorage
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Alisin ang GG-2612-COP9 sa listahan/i,
+      })
+    );
+    expect(loadRecentOrders().map((o) => o.orderCode)).toEqual([
+      "GG-2612-COP8",
+    ]);
+
+    // Dual contacts visible
+    expect(screen.getByText("0932 574 4332")).toBeTruthy();
+    expect(screen.getByText("0916 298 3019")).toBeTruthy();
 
     // Strictly read-only: no file input on /track
     expect(document.querySelector('input[type="file"]')).toBeNull();
@@ -514,7 +726,9 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     });
     expect(screen.queryByText(/Hinihintay pa ang Quote ng Seller/i)).toBeNull();
     expect(screen.queryByText(/May Final Presyo na ang Iyong Quote!/i)).toBeNull();
-    expect(screen.queryByText(/Paki-send ulit ng QR Receipt Screenshot/i)).toBeNull();
+    expect(
+      screen.queryByText(/Paki-send ulit ng QR Receipt Screenshot/i)
+    ).toBeNull();
 
     // Settled quote (payment_status = deposit_verified) -> hides May Final Presyo na ang Iyong Quote!
     fireEvent.change(screen.getByLabelText(/Order Code/i), {
@@ -543,7 +757,7 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     expect(screen.queryByText(/May Final Presyo na ang Iyong Quote!/i)).toBeNull();
   });
 
-  it("clears failed upload previews in CheckoutForm and CustomTariBuilder, recommends Full QR when deposit option is disabled, and shows mixed Pa-quote subtotal in CartDrawer", async () => {
+  it("clears failed upload previews in CheckoutForm Step 3 and CustomTariBuilder, recommends Full QR when deposit option is disabled, and shows mixed Pa-quote subtotal in CartDrawer", async () => {
     vi.spyOn(compressModule, "compressImageFile").mockImplementation(
       async (file) => file
     );
@@ -624,6 +838,23 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     );
 
     await waitFor(() => {
+      expect(screen.getByText(/Hakbang 1 ng 3/i)).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Buong Pangalan/i), {
+      target: { value: "Mang Ramon Cruz" },
+    });
+    fireEvent.change(screen.getByLabelText(/Mobile Number/i), {
+      target: { value: "0917 123 4567" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+
+    fireEvent.change(screen.getByLabelText(/Kumpletong Delivery Address/i), {
+      target: { value: "Brgy. San Isidro, Lipa City, Batangas" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+
+    await waitFor(() => {
       expect(
         screen.getByText(/Pumili ng Full Payment via Bank \/ E-Wallet QR sa ibaba/i)
       ).toBeTruthy();
@@ -644,7 +875,102 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     expect(screen.queryByText(/Nakahanda ang preview/i)).toBeNull();
     unmountCheckout();
 
+    // Preserves uploaded QR receipt photo on Bumalik and blocks Enter submit while uploading
+    window.localStorage.setItem(
+      CART_STORAGE_KEY,
+      JSON.stringify([CUSTOM_TARI_CART_ITEM])
+    );
+    let resolvePendingUpload!: (res: Response) => void;
+    const uploadAndSubmitFetch = vi.fn().mockImplementation(
+      (url: string) => {
+        if (url === "/api/uploads/order-file") {
+          return new Promise<Response>((resolve) => {
+            resolvePendingUpload = resolve;
+          });
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: "Unexpected submit" }), {
+            status: 500,
+          })
+        );
+      }
+    );
+    vi.stubGlobal("fetch", uploadAndSubmitFetch);
+
+    const { unmount: unmountRetention } = render(
+      <CartProvider>
+        <CheckoutForm
+          settings={{
+            ...DEMO_STORE_SETTINGS,
+            deposit_required_for_custom: true,
+          }}
+          paymentQrCodes={SAMPLE_QR_CODES}
+        />
+      </CartProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Hakbang 1 ng 3/i)).toBeTruthy();
+    });
+    fireEvent.change(screen.getByLabelText(/Buong Pangalan/i), {
+      target: { value: "Mang Ramon Cruz" },
+    });
+    fireEvent.change(screen.getByLabelText(/Mobile Number/i), {
+      target: { value: "0917 123 4567" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    fireEvent.change(screen.getByLabelText(/Kumpletong Delivery Address/i), {
+      target: { value: "Brgy. San Isidro, Lipa City, Batangas" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+
+    const pendingReceiptInput = document.getElementById(
+      "receipt-upload"
+    ) as HTMLInputElement;
+    fireEvent.change(pendingReceiptInput, {
+      target: {
+        files: [new File(["good"], "receipt.jpg", { type: "image/jpeg" })],
+      },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Hinihintay ang receipt upload/i)
+      ).toBeTruthy();
+    });
+
+    // Enter-key submit while uploading must NOT submit order
+    fireEvent.submit(document.querySelector("form")!);
+    expect(
+      uploadAndSubmitFetch.mock.calls.filter(([u]) => u === "/api/orders")
+    ).toHaveLength(0);
+
+    resolvePendingUpload(
+      new Response(
+        JSON.stringify({ path: "receipts/2026-12/receipt-ok.jpg" }),
+        { status: 201, headers: { "content-type": "application/json" } }
+      )
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Na-upload na ang screenshot ng receipt/i)
+      ).toBeTruthy();
+    });
+
+    // Bumalik to Step 2 and back to Step 3 -> receipt preview & uploaded status preserved!
+    fireEvent.click(screen.getByRole("button", { name: /Bumalik/i }));
+    expect(screen.getByText(/Hakbang 2 ng 3/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Susunod/i }));
+    expect(screen.getByText(/Hakbang 3 ng 3/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Na-upload na ang screenshot ng receipt/i)
+    ).toBeTruthy();
+    expect(screen.getByAltText(/Preview ng payment receipt/i)).toBeTruthy();
+    unmountRetention();
+
     // CustomTariBuilder clears previewUrl on failed upload (located on Step 3 of 3-step wizard)
+    vi.stubGlobal("fetch", fetchMock);
     render(
       <CartProvider>
         <CustomTariBuilder settings={DEMO_STORE_SETTINGS} options={[]} />
