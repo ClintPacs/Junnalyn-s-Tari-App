@@ -48,6 +48,7 @@ import {
   slugifyProductTitle,
   storeSettingsMutationSchema,
   updateAdminProductService,
+  updateAdminStoreSettingsService,
   type AdminCatalogDeps,
 } from "@/lib/admin/catalog";
 import {
@@ -143,7 +144,7 @@ function makeSampleProduct(overrides: Partial<Product> = {}): Product {
     id: PRODUCT_UUID,
     slug: "rough-garol-3-molye-walang-ring",
     title: 'Rough Garol 3" Molye (Walang Ring)',
-    category: "pre_cut_garol",
+    category: "pre_cut_blade",
     finish_stage: "Rough Garol",
     steel_type: "Molye",
     length: '3.0"',
@@ -165,17 +166,18 @@ function makeSampleSettings(
 ): StoreSettings {
   return {
     id: 1,
-    store_name: "Pandayan ng Tari at Garol",
-    tagline: "Matibay na Pre-Cut Garol, Ready-Made, at Custom Tari",
-    logo_path: null,
+    store_name: "Mollaneda Tari",
+    tagline: "Matibay na Pre-Cut Blade, Garol, Tari, at Custom Pagawa",
+    logo_path: "/images/mollaneda-tari-logo.jpg",
     banner_path: null,
-    messenger_url: "https://m.me/pandayanngtari",
-    sms_number: "09171234567",
-    pickup_address: "San Pablo City, Laguna",
+    messenger_url: "https://www.facebook.com/lyn.mollaneda.1",
+    sms_number: "09325744332",
+    sms_number_secondary: "09162983019",
+    pickup_address: "",
     pickup_hours: "Lunes - Sabado, 8:00 AM - 6:00 PM",
-    pickup_instructions: "Mag-text muna bago pumunta.",
+    pickup_instructions: "Ilagay ang eksaktong LBC Branch.",
     lbc_checkout_note:
-      "Hindi pa kasama ang shipping/LBC fee sa total. Puwedeng bayaran direkta sa courier.",
+      "Parehong LBC ang COD at COP. Hindi pa kasama ang LBC shipping fee sa total.",
     compliance_notice:
       "Paalala: Para lamang sa mga lugar kung saan legal ang pagbebenta ng tari at garol.",
     custom_tari_enabled: true,
@@ -235,7 +237,7 @@ describe("slugifyProductTitle & validation schemas (Task 8)", () => {
     expect(
       productMutationSchema.safeParse({
         title: "",
-        category: "pre_cut_garol",
+        category: "pre_cut_blade",
         finish_stage: "Rough",
         steel_type: "Molye",
         length: '3.0"',
@@ -248,8 +250,8 @@ describe("slugifyProductTitle & validation schemas (Task 8)", () => {
     expect(
       productMutationSchema.safeParse({
         title: "Valid Garol",
-        category: "pre_cut_garol",
-        finish_stage: "Rough",
+        category: "garol",
+        finish_stage: "Semi-Finish",
         steel_type: "Molye",
         length: '3.0"',
         curve_style: "Single Curve",
@@ -260,7 +262,7 @@ describe("slugifyProductTitle & validation schemas (Task 8)", () => {
 
     const validGarol = productMutationSchema.safeParse({
       title: 'Rough Garol 3" Molye (With Ring)',
-      category: "pre_cut_garol",
+      category: "pre_cut_blade",
       finish_stage: "Rough Garol",
       steel_type: "Molye",
       length: '3.0"',
@@ -273,6 +275,11 @@ describe("slugifyProductTitle & validation schemas (Task 8)", () => {
       images: ["products/2026-12/garol-1.jpg"],
     });
     expect(validGarol.success).toBe(true);
+
+    expect(productPatchSchema.safeParse({ category: "tari" }).success).toBe(true);
+    expect(
+      productPatchSchema.safeParse({ category: "pre_cut_garol" }).success
+    ).toBe(false);
 
     expect(productPatchSchema.safeParse({ in_stock: false }).success).toBe(true);
     expect(productPatchSchema.safeParse({}).success).toBe(false);
@@ -346,21 +353,22 @@ describe("slugifyProductTitle & validation schemas (Task 8)", () => {
     ).toBe(false);
   });
 
-  it("validates storeSettingsMutationSchema (safe https messenger_url, email, PH phone) and paymentQrMutationSchema", () => {
+  it("validates storeSettingsMutationSchema (safe https messenger_url, email, dual PH phones) and paymentQrMutationSchema", async () => {
     const validSettings = {
-      store_name: "Pandayan ng Tari",
+      store_name: "Mollaneda Tari",
       tagline: "Matibay na talim",
       logo_path: "brand/2026-12/logo.png",
       banner_path: null,
       compliance_notice:
         "Paalala: Para lamang sa mga lugar kung saan legal ang tari at garol.",
-      messenger_url: "https://m.me/pandayanngtari",
-      sms_number: "09171234567",
+      messenger_url: "https://www.facebook.com/lyn.mollaneda.1",
+      sms_number: "09325744332",
+      sms_number_secondary: "09162983019",
       owner_alert_email: "owner@shop.ph",
-      pickup_address: "San Pablo City, Laguna",
+      pickup_address: "",
       pickup_hours: "8am - 6pm",
-      pickup_instructions: "Mag-text muna",
-      lbc_checkout_note: "Hindi pa kasama ang shipping/LBC fee sa total.",
+      pickup_instructions: "Ilagay ang LBC Branch",
+      lbc_checkout_note: "Parehong LBC ang COD at COP.",
     };
 
     expect(storeSettingsMutationSchema.safeParse(validSettings).success).toBe(
@@ -372,6 +380,7 @@ describe("slugifyProductTitle & validation schemas (Task 8)", () => {
         ...validSettings,
         messenger_url: "",
         sms_number: "",
+        sms_number_secondary: "",
         owner_alert_email: "",
       }).success
     ).toBe(true);
@@ -402,6 +411,31 @@ describe("slugifyProductTitle & validation schemas (Task 8)", () => {
         sms_number: "12345",
       }).success
     ).toBe(false);
+
+    expect(
+      storeSettingsMutationSchema.safeParse({
+        ...validSettings,
+        sms_number_secondary: "12345",
+      }).success
+    ).toBe(false);
+
+    let savedPatch: Partial<Omit<StoreSettings, "id" | "updated_at">> = {};
+    const updateRes = await updateAdminStoreSettingsService(
+      {
+        ...validSettings,
+        sms_number: "+63 932 574 4332",
+        sms_number_secondary: "+63 916-298-3019",
+      },
+      {
+        updateStoreSettings: async (patch) => {
+          savedPatch = patch;
+          return makeSampleSettings(patch);
+        },
+      }
+    );
+    expect(updateRes.ok).toBe(true);
+    expect(savedPatch.sms_number).toBe("09325744332");
+    expect(savedPatch.sms_number_secondary).toBe("09162983019");
 
     expect(
       paymentQrMutationSchema.safeParse({
@@ -927,7 +961,7 @@ describe("Authenticated Admin Catalog & Settings API Routes (401/403 guards, 404
     const created = await createAdminProductService(
       {
         title: 'Rough Garol 3" Molye (Walang Ring)',
-        category: "pre_cut_garol",
+        category: "pre_cut_blade",
         finish_stage: "Rough Garol",
         steel_type: "Molye",
         length: '3.0"',
@@ -986,7 +1020,7 @@ describe("Task 8 Admin UI Components (ProductManager, CustomTariSettingsManager,
         id: PRODUCT_2_UUID,
         slug: "ready-made-tari-sold-out",
         title: 'Ready-Made Tari 2.5" Straight',
-        category: "ready_made_tari",
+        category: "tari",
         in_stock: false,
         unit_price: 1350,
       }),

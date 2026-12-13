@@ -82,7 +82,7 @@ const MIXED_CART_ITEMS: CartItem[] = [
     productId: "10000000-0000-4000-8000-000000000101",
     slug: "rough-garol",
     title: 'Rough Garol 3" Molye',
-    category: "pre_cut_garol",
+    category: "pre_cut_blade",
     unitPrice: 500,
     quantity: 2,
     imagePath: null,
@@ -186,7 +186,7 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
 
     // Spec §5.1 LBC notice visible
     expect(
-      screen.getByText(/Hindi pa kasama ang shipping\/LBC fee sa total/i)
+      screen.getByText(/Hindi pa kasama ang LBC shipping fee sa total/i)
     ).toBeTruthy();
 
     // Cash option is disabled when deposit_required_for_custom = true
@@ -356,7 +356,7 @@ describe("Task 5 UI: CheckoutForm, OrderConfirmationActions, and OrderTracker", 
     expect(writeTextMock.mock.calls[0][0]).toContain("GG-2612-K9P2");
 
     const smsLink = screen.getByRole("link", { name: /Mag-text \(SMS\)/i });
-    expect(smsLink.getAttribute("href")).toContain("sms:+639171234567");
+    expect(smsLink.getAttribute("href")).toContain("sms:+639325744332");
     expect(smsLink.getAttribute("href")).toContain("GG-2612-K9P2");
   });
 

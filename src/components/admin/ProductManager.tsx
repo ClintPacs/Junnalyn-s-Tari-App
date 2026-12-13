@@ -28,12 +28,13 @@ import { formatPhp, PRODUCT_CATEGORY_LABELS } from "@/lib/domain/tagalog";
 import { productMutationSchema } from "@/lib/domain/validation";
 import type { Product, ProductCategory } from "@/types/store";
 
-type ProductFilterKey = "all" | "pre_cut_garol" | "ready_made_tari" | "sold_out";
+type ProductFilterKey = "all" | "pre_cut_blade" | "garol" | "tari" | "sold_out";
 
 const PRODUCT_FILTERS: ReadonlyArray<{ key: ProductFilterKey; label: string }> = [
   { key: "all", label: "Lahat" },
-  { key: "pre_cut_garol", label: "Pre-Cut / Garol" },
-  { key: "ready_made_tari", label: "Ready-Made Tari" },
+  { key: "pre_cut_blade", label: "Pre-Cut Blade" },
+  { key: "garol", label: "Garol" },
+  { key: "tari", label: "Tari" },
   { key: "sold_out", label: "Sold Out" },
 ];
 
@@ -55,7 +56,7 @@ interface ProductDraft {
 function createEmptyDraft(): ProductDraft {
   return {
     title: "",
-    category: "pre_cut_garol",
+    category: "pre_cut_blade",
     finish_stage: "Rough Garol",
     steel_type: "Molye",
     length: '3.0"',
@@ -165,13 +166,13 @@ export function ProductManager({
       if (product.is_archived) {
         return false;
       }
-      if (filter === "pre_cut_garol" && product.category !== "pre_cut_garol") {
+      if (filter === "pre_cut_blade" && product.category !== "pre_cut_blade") {
         return false;
       }
-      if (
-        filter === "ready_made_tari" &&
-        product.category !== "ready_made_tari"
-      ) {
+      if (filter === "garol" && product.category !== "garol") {
+        return false;
+      }
+      if (filter === "tari" && product.category !== "tari") {
         return false;
       }
       if (filter === "sold_out" && product.in_stock) {
@@ -729,8 +730,9 @@ export function ProductManager({
                     }
                     className="min-h-[48px] w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] px-4 text-base font-bold text-[var(--color-foreground)]"
                   >
-                    <option value="pre_cut_garol">Pre-Cut / Garol</option>
-                    <option value="ready_made_tari">Ready-Made Tari</option>
+                    <option value="pre_cut_blade">Pre-Cut Blade</option>
+                    <option value="garol">Garol</option>
+                    <option value="tari">Tari</option>
                   </select>
                 </div>
 

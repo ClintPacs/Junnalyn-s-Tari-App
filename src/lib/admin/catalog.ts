@@ -165,6 +165,7 @@ function normalizeStoreSettingsRow(
     banner_path: typeof raw.banner_path === "string" ? raw.banner_path : null,
     messenger_url: String(raw.messenger_url ?? ""),
     sms_number: String(raw.sms_number ?? ""),
+    sms_number_secondary: String(raw.sms_number_secondary ?? ""),
     pickup_address: String(raw.pickup_address ?? ""),
     pickup_hours: String(raw.pickup_hours ?? ""),
     pickup_instructions: String(raw.pickup_instructions ?? ""),
@@ -624,6 +625,10 @@ export async function updateAdminStoreSettingsService(
 > {
   const cleanSms = payload.sms_number.trim();
   const normalizedPhone = cleanSms ? normalizePhPhone(cleanSms) : null;
+  const cleanSmsSecondary = (payload.sms_number_secondary ?? "").trim();
+  const normalizedPhoneSecondary = cleanSmsSecondary
+    ? normalizePhPhone(cleanSmsSecondary)
+    : null;
 
   try {
     const settings = await deps.updateStoreSettings({
@@ -634,6 +639,9 @@ export async function updateAdminStoreSettingsService(
       compliance_notice: payload.compliance_notice.trim(),
       messenger_url: payload.messenger_url.trim(),
       sms_number: normalizedPhone ? normalizedPhone.normalized : cleanSms,
+      sms_number_secondary: normalizedPhoneSecondary
+        ? normalizedPhoneSecondary.normalized
+        : cleanSmsSecondary,
       owner_alert_email: payload.owner_alert_email?.trim() || null,
       pickup_address: payload.pickup_address.trim(),
       pickup_hours: payload.pickup_hours.trim(),

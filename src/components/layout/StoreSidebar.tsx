@@ -145,44 +145,61 @@ function SidebarContent({
           </Link>
 
           <Link
-            href="/?category=pre_cut_garol"
+            href="/?category=pre_cut_blade"
             aria-current={
-              pathname === "/" && activeCategory === "pre_cut_garol"
+              pathname === "/" && activeCategory === "pre_cut_blade"
                 ? "page"
                 : undefined
             }
             onClick={() => {
-              onSelectCategory("pre_cut_garol");
+              onSelectCategory("pre_cut_blade");
               onNavigate?.();
             }}
             className={navLinkClass(
-              pathname === "/" && activeCategory === "pre_cut_garol"
+              pathname === "/" && activeCategory === "pre_cut_blade"
             )}
           >
             <span className="flex items-center gap-3">
               <Layers className="h-5 w-5 shrink-0" aria-hidden={true} />
-              <span>Pre-Cut / Garol</span>
+              <span>Pre-Cut Blade</span>
             </span>
           </Link>
 
           <Link
-            href="/?category=ready_made_tari"
+            href="/?category=garol"
             aria-current={
-              pathname === "/" && activeCategory === "ready_made_tari"
-                ? "page"
-                : undefined
+              pathname === "/" && activeCategory === "garol" ? "page" : undefined
             }
             onClick={() => {
-              onSelectCategory("ready_made_tari");
+              onSelectCategory("garol");
               onNavigate?.();
             }}
             className={navLinkClass(
-              pathname === "/" && activeCategory === "ready_made_tari"
+              pathname === "/" && activeCategory === "garol"
+            )}
+          >
+            <span className="flex items-center gap-3">
+              <Layers className="h-5 w-5 shrink-0" aria-hidden={true} />
+              <span>Garol</span>
+            </span>
+          </Link>
+
+          <Link
+            href="/?category=tari"
+            aria-current={
+              pathname === "/" && activeCategory === "tari" ? "page" : undefined
+            }
+            onClick={() => {
+              onSelectCategory("tari");
+              onNavigate?.();
+            }}
+            className={navLinkClass(
+              pathname === "/" && activeCategory === "tari"
             )}
           >
             <span className="flex items-center gap-3">
               <Award className="h-5 w-5 shrink-0" aria-hidden={true} />
-              <span>Ready-Made Tari</span>
+              <span>Tari</span>
             </span>
           </Link>
 
@@ -308,8 +325,9 @@ export function StoreSidebar({
       const detail = (event as CustomEvent<unknown>).detail;
       if (
         detail === "all" ||
-        detail === "pre_cut_garol" ||
-        detail === "ready_made_tari"
+        detail === "pre_cut_blade" ||
+        detail === "garol" ||
+        detail === "tari"
       ) {
         setActiveCategory(detail);
         return;

@@ -1,5 +1,9 @@
 import { randomInt } from "node:crypto";
-import { DEMO_STORE_SETTINGS } from "@/lib/data/catalog-utils";
+import {
+  ACTIVE_CUSTOM_TARI_GROUPS,
+  DEMO_STORE_SETTINGS,
+  FIXED_CUSTOM_TARI_FINISH,
+} from "@/lib/data/catalog-utils";
 import { normalizePhPhone } from "@/lib/domain/phone";
 import {
   calculateCustomTariUnitPrice,
@@ -20,6 +24,8 @@ import type {
   StoreSettings,
 } from "@/types/store";
 
+export { ACTIVE_CUSTOM_TARI_GROUPS, FIXED_CUSTOM_TARI_FINISH };
+
 export type NewOrderInsert = Omit<Order, "id" | "created_at" | "updated_at">;
 export type NewOrderItemInsert = Omit<OrderItem, "id" | "order_id" | "created_at">;
 
@@ -28,6 +34,7 @@ export interface CreateOrderDeps {
   getProductsByIds: (productIds: string[]) => Promise<Product[]>;
   getActiveCustomTariOptions?: () => Promise<CustomTariOption[]>;
   getCustomTariOptionsByIds?: (optionIds: string[]) => Promise<CustomTariOption[]>;
+  getIgnoredFinishOptionIds?: (optionIds: string[]) => Promise<string[]>;
   insertOrderWithItems: (input: {
     order: NewOrderInsert;
     items: NewOrderItemInsert[];
@@ -98,13 +105,9 @@ const RECEIPT_STORAGE_PATH_REGEX =
   /^receipts\/\d{4}-\d{2}\/[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const REFERENCE_STORAGE_PATH_REGEX =
   /^references\/\d{4}-\d{2}\/[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
-const ALL_CUSTOM_TARI_GROUPS: CustomTariGroupKey[] = [
-  "curve",
-  "length",
-  "steel",
-  "ring",
-  "finish",
-];
+const ACTIVE_CUSTOM_TARI_GROUP_SET = new Set<CustomTariGroupKey>(
+  ACTIVE_CUSTOM_TARI_GROUPS
+);
 
 export function isValidUuid(value: string): boolean {
   return UUID_REGEX.test(value.trim());
@@ -165,12 +168,12 @@ export async function createOrderService(
       : null;
   if (
     payload.fulfillmentMethod === "cod" &&
-    (!deliveryAddress || deliveryAddress.length < 5)
+    (!deliveryAddress || deliveryAddress.length < 8)
   ) {
     return {
       ok: false,
       status: 400,
-      error: "Ilagay ang kumpletong address at landmark para sa COD / LBC padala.",
+      error: "Paki-lagay ang kumpletong address para sa LBC Cash on Delivery.",
     };
   }
 
@@ -178,6 +181,17 @@ export async function createOrderService(
     payload.fulfillmentMethod === "cop"
       ? payload.pickupNote?.trim() || null
       : null;
+  if (
+    payload.fulfillmentMethod === "cop" &&
+    (!pickupNote || pickupNote.length < 4)
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      error:
+        "Paki-lagay ang napiling LBC Branch para sa Cash on Pickup (hal. LBC SM Calamba).",
+    };
+  }
 
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
     return {
@@ -269,17 +283,19 @@ export async function createOrderService(
     try {
       if (deps.getActiveCustomTariOptions) {
         activeOptions = (await deps.getActiveCustomTariOptions()).filter(
-          (opt) => opt.is_active
+          (opt) =>
+            opt.is_active && ACTIVE_CUSTOM_TARI_GROUP_SET.has(opt.group_key)
         );
         requiredGroupKeys = new Set(activeOptions.map((opt) => opt.group_key));
       } else if (deps.getCustomTariOptionsByIds) {
         activeOptions =
           customOptionIds.length > 0
             ? (await deps.getCustomTariOptionsByIds(customOptionIds)).filter(
-                (opt) => opt.is_active
+                (opt) =>
+                  opt.is_active && ACTIVE_CUSTOM_TARI_GROUP_SET.has(opt.group_key)
               )
             : [];
-        requiredGroupKeys = new Set(ALL_CUSTOM_TARI_GROUPS);
+        requiredGroupKeys = new Set(ACTIVE_CUSTOM_TARI_GROUPS);
       }
     } catch (error) {
       console.error("Failed to load custom tari options:", error);
@@ -293,8 +309,29 @@ export async function createOrderService(
 
   const productMap = new Map(products.map((p) => [p.id, p]));
   const optionMap = new Map(
-    activeOptions.filter((opt) => opt.is_active).map((opt) => [opt.id, opt])
+    activeOptions
+      .filter((opt) => opt.is_active && ACTIVE_CUSTOM_TARI_GROUP_SET.has(opt.group_key))
+      .map((opt) => [opt.id, opt])
   );
+
+  let ignoredFinishOptionIds = new Set<string>();
+  if (hasCustomItemsInPayload && deps.getIgnoredFinishOptionIds) {
+    const unmatchedOptionIds = customOptionIds.filter((id) => !optionMap.has(id));
+    if (unmatchedOptionIds.length > 0) {
+      try {
+        ignoredFinishOptionIds = new Set(
+          await deps.getIgnoredFinishOptionIds(unmatchedOptionIds)
+        );
+      } catch (error) {
+        console.error("Failed to check legacy finish custom tari options:", error);
+        return {
+          ok: false,
+          status: 500,
+          error: "Hindi mabasa ang mga opsyon ng custom tari. Pakisubukan muli.",
+        };
+      }
+    }
+  }
 
   const catalogFinancialInputs: Array<{ unitPrice: number; quantity: number }> = [];
   const customFinancialInputs: Array<{
@@ -354,6 +391,9 @@ export async function createOrderService(
       const seenGroupKeys = new Set<CustomTariGroupKey>();
 
       for (const optionId of uniqueOptionIds) {
+        if (ignoredFinishOptionIds.has(optionId)) {
+          continue;
+        }
         const match = optionMap.get(optionId);
         if (!match) {
           return {
@@ -362,6 +402,9 @@ export async function createOrderService(
             error:
               "May napiling custom tari option na hindi na available. Paki-refresh ang pahina at pumili ulit.",
           };
+        }
+        if (!ACTIVE_CUSTOM_TARI_GROUP_SET.has(match.group_key)) {
+          continue;
         }
         if (seenGroupKeys.has(match.group_key)) {
           return {
@@ -418,16 +461,14 @@ export async function createOrderService(
             ring:
               specsByGroup.get("ring") ??
               (item.specsSnapshot?.ring?.trim() || "Custom"),
-            finish:
-              specsByGroup.get("finish") ??
-              (item.specsSnapshot?.finish?.trim() || "Custom"),
+            finish: FIXED_CUSTOM_TARI_FINISH,
           }
         : {
             curve: specsByGroup.get("curve") ?? "Custom",
             length: specsByGroup.get("length") ?? "Custom",
             steel: specsByGroup.get("steel") ?? "Custom",
             ring: specsByGroup.get("ring") ?? "Custom",
-            finish: specsByGroup.get("finish") ?? "Custom",
+            finish: FIXED_CUSTOM_TARI_FINISH,
           };
 
       const mergedNotes =
@@ -713,6 +754,7 @@ export function createDefaultOrderDeps(
         banner_path: typeof raw.banner_path === "string" ? raw.banner_path : null,
         messenger_url: String(raw.messenger_url ?? ""),
         sms_number: String(raw.sms_number ?? ""),
+        sms_number_secondary: String(raw.sms_number_secondary ?? ""),
         pickup_address: String(raw.pickup_address ?? ""),
         pickup_hours: String(raw.pickup_hours ?? ""),
         pickup_instructions: String(raw.pickup_instructions ?? ""),
@@ -793,6 +835,25 @@ export function createDefaultOrderDeps(
       }
 
       return (data ?? []).map(normalizeOptionRow);
+    },
+    getIgnoredFinishOptionIds: async (optionIds) => {
+      const validIds = filterValidUuids(optionIds);
+      if (validIds.length === 0) {
+        return [];
+      }
+
+      const supabase = getClient();
+      const { data, error } = await supabase
+        .from("custom_tari_options")
+        .select("id")
+        .eq("group_key", "finish")
+        .in("id", validIds);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      return (data ?? []).map((row) => String((row as { id: unknown }).id));
     },
     insertOrderWithItems: async ({ order, items }) => {
       const supabase = getClient();

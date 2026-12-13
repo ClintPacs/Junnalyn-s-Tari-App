@@ -22,16 +22,17 @@ import type { CreateOrderPayload } from "@/lib/domain/validation";
 
 const BASE_SETTINGS: StoreSettings = {
   id: 1,
-  store_name: "Pandayan ng Tari at Garol",
-  tagline: "Matibay na Garol at Custom Tari",
-  logo_path: null,
+  store_name: "Mollaneda Tari",
+  tagline: "Matibay na Pre-Cut Blade, Garol, Tari, at Custom Pagawa",
+  logo_path: "/images/mollaneda-tari-logo.jpg",
   banner_path: null,
-  messenger_url: "https://m.me/pandayanngtari",
-  sms_number: "09171234567",
-  pickup_address: "San Pablo City, Laguna",
+  messenger_url: "https://www.facebook.com/lyn.mollaneda.1",
+  sms_number: "09325744332",
+  sms_number_secondary: "09162983019",
+  pickup_address: "",
   pickup_hours: "8:00 AM - 6:00 PM",
-  pickup_instructions: "Mag-message muna bago pumunta.",
-  lbc_checkout_note: "Hindi pa kasama ang shipping/LBC fee sa total.",
+  pickup_instructions: "Ilagay ang eksaktong LBC Branch para sa Cash on Pickup.",
+  lbc_checkout_note: "Parehong LBC ang COD at COP. Hindi pa kasama ang LBC shipping fee sa total.",
   compliance_notice: "Paalala sa legalidad.",
   custom_tari_enabled: true,
   custom_tari_base_price: 1200,
@@ -48,7 +49,7 @@ const GAROL_PRODUCT: Product = {
   id: "10000000-0000-4000-8000-000000000101",
   slug: "semi-finish-garol",
   title: 'Semi-Finish Garol 2.75" Spring Steel',
-  category: "pre_cut_garol",
+  category: "garol",
   finish_stage: "Semi-Finish",
   steel_type: "Spring Steel",
   length: '2.75"',
@@ -67,7 +68,7 @@ const SOLD_OUT_PRODUCT: Product = {
   id: "10000000-0000-4000-8000-000000000104",
   slug: "sold-out-tari",
   title: 'Ready-Made Tari 2.5" Straight Blade (Molye)',
-  category: "ready_made_tari",
+  category: "tari",
   finish_stage: "Finish",
   steel_type: "Molye",
   length: '2.5"',
@@ -130,6 +131,9 @@ const CUSTOM_OPTIONS: CustomTariOption[] = [
   },
 ];
 
+const ACTIVE_FOUR_OPTIONS = CUSTOM_OPTIONS.slice(0, 4);
+const LEGACY_FINISH_OPTION = CUSTOM_OPTIONS[4];
+
 function createMockDeps(overrides: Partial<CreateOrderDeps> = {}): CreateOrderDeps {
   const products = [GAROL_PRODUCT, SOLD_OUT_PRODUCT];
   return {
@@ -139,6 +143,10 @@ function createMockDeps(overrides: Partial<CreateOrderDeps> = {}): CreateOrderDe
       CUSTOM_OPTIONS.filter((opt) => opt.is_active),
     getCustomTariOptionsByIds: async (ids) =>
       CUSTOM_OPTIONS.filter((opt) => opt.is_active && ids.includes(opt.id)),
+    getIgnoredFinishOptionIds: async (ids) =>
+      CUSTOM_OPTIONS.filter(
+        (opt) => opt.group_key === "finish" && ids.includes(opt.id)
+      ).map((opt) => opt.id),
     insertOrderWithItems: async ({ order, items }) => {
       const savedOrder: Order = {
         id: "ord-0001",
@@ -211,6 +219,7 @@ describe("createOrderService", () => {
       buyerName: "Mang Ramon Cruz",
       buyerPhone: "09171234567",
       fulfillmentMethod: "cop",
+      pickupNote: "LBC SM Calamba",
       requestedPaymentChoice: "cash",
       items: [{ itemType: "catalog", productId: SOLD_OUT_PRODUCT.id, quantity: 1 }],
     };
@@ -267,8 +276,8 @@ describe("createOrderService", () => {
     }
   });
 
-  it("persists deposit_required: 1000, balance_due: 2000, and pending_qr_verification on mixed fixed cart (₱1,000 garol + ₱2,000 custom tari, 50% deposit)", async () => {
-    // Custom tari: base 1200 + 200 + 350 + 250 = 2000
+  it("persists deposit_required: 875, balance_due: 1875, and pending_qr_verification on mixed fixed cart (₱1,000 garol + ₱1,750 Finish Garol custom tari, ignoring legacy finish +250 delta)", async () => {
+    // Custom tari: base 1200 + 200 (curve) + 350 (steel) = 1750 (finish +250 ignored!)
     const payload: CreateOrderPayload = {
       buyerName: "Mang Ramon Cruz",
       buyerPhone: "09171234567",
@@ -288,7 +297,7 @@ describe("createOrderService", () => {
             length: '3.0"',
             steel: "Japanese Steel",
             ring: "May Ring",
-            finish: "Finish / Handa na sa Laban",
+            finish: "Semi-Finish",
           },
           isForQuote: false,
         },
@@ -302,11 +311,13 @@ describe("createOrderService", () => {
       expect(result.status).toBe(201);
       expect(result.order.payment_mode).toBe("qr_deposit_plus_cod");
       expect(result.order.payment_status).toBe("pending_qr_verification");
-      expect(result.order.items_subtotal).toBe(3000);
-      expect(result.order.deposit_required).toBe(1000);
-      expect(result.order.balance_due).toBe(2000);
-      expect(result.order.final_total).toBe(3000);
+      expect(result.order.items_subtotal).toBe(2750);
+      expect(result.order.deposit_required).toBe(875);
+      expect(result.order.balance_due).toBe(1875);
+      expect(result.order.final_total).toBe(2750);
       expect(result.order.amount_paid).toBe(0);
+      expect(result.items[1].unit_price_snapshot).toBe(1750);
+      expect(result.items[1].custom_specs_json?.finish).toBe("Finish Garol");
     }
   });
 
@@ -423,6 +434,7 @@ describe("createOrderService", () => {
       buyerName: "Mang Ramon Cruz",
       buyerPhone: "09171234567",
       fulfillmentMethod: "cop",
+      pickupNote: "LBC SM Calamba",
       requestedPaymentChoice: "cash",
       items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
     };
@@ -451,6 +463,7 @@ describe("createOrderService", () => {
       buyerName: "Mang Ramon Cruz",
       buyerPhone: "09171234567",
       fulfillmentMethod: "cop",
+      pickupNote: "LBC SM Calamba",
       requestedPaymentChoice: "cash",
       items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
     };
@@ -550,6 +563,7 @@ describe("createOrderService", () => {
         buyerName: "Mang Ramon Cruz",
         buyerPhone: "09171234567",
         fulfillmentMethod: "cop",
+        pickupNote: "LBC SM Calamba",
         requestedPaymentChoice: "cash",
         items: [{ itemType: "catalog", productId: "non-existent-id", quantity: 1 }],
       },
@@ -566,6 +580,7 @@ describe("createOrderService", () => {
         buyerName: "Mang Ramon Cruz",
         buyerPhone: "09171234567",
         fulfillmentMethod: "cop",
+        pickupNote: "LBC SM Calamba",
         requestedPaymentChoice: "cash",
         items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
       },
@@ -589,13 +604,14 @@ describe("createOrderService", () => {
         buyerName: "Mang Ramon Cruz",
         buyerPhone: "09171234567",
         fulfillmentMethod: "cop",
+        pickupNote: "LBC SM Calamba",
         requestedPaymentChoice: "cash",
         items: [
           {
             itemType: "custom_tari",
             quantity: 1,
             optionIds: [
-              ...CUSTOM_OPTIONS.map((o) => o.id),
+              ...ACTIVE_FOUR_OPTIONS.map((o) => o.id),
               secondCurveOption.id,
             ],
             isForQuote: false,
@@ -619,18 +635,26 @@ describe("createOrderService", () => {
     }
   });
 
-  it("forces for_quote_pending when store_settings.custom_tari_quote_only is true", async () => {
+  it("forces for_quote_pending when store_settings.custom_tari_quote_only is true and locks finish to Finish Garol", async () => {
     const result = await createOrderService(
       {
         buyerName: "Mang Ramon Cruz",
         buyerPhone: "09171234567",
         fulfillmentMethod: "cop",
+        pickupNote: "LBC SM Calamba",
         requestedPaymentChoice: "qr_full",
         items: [
           {
             itemType: "custom_tari",
             quantity: 1,
             optionIds: [CUSTOM_OPTIONS[0].id],
+            specsSnapshot: {
+              curve: "Double Slasher",
+              length: '3.0"',
+              steel: "Molye",
+              ring: "May Ring",
+              finish: "Semi-Finish",
+            },
             isForQuote: false,
           },
         ],
@@ -649,6 +673,7 @@ describe("createOrderService", () => {
       expect(result.order.payment_status).toBe("unpaid");
       expect(result.order.items_subtotal).toBeNull();
       expect(result.items[0].is_for_quote).toBe(true);
+      expect(result.items[0].custom_specs_json?.finish).toBe("Finish Garol");
     }
   });
 
@@ -734,6 +759,7 @@ describe("createOrderService", () => {
           buyerName: "Mang Ramon",
           buyerPhone: "12345",
           fulfillmentMethod: "cop",
+          pickupNote: "LBC SM Calamba",
           requestedPaymentChoice: "cash",
           items: [{ itemType: "catalog", productId: "p1", quantity: 1 }],
         }),
@@ -742,14 +768,33 @@ describe("createOrderService", () => {
     expect(invalidPayloadRes.status).toBe(400);
     const body = (await invalidPayloadRes.json()) as { error?: string };
     expect(body.error).toMatch(/PH mobile number/i);
+
+    const missingBranchRes = await ordersPost(
+      new Request("http://localhost:3000/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyerName: "Mang Ramon Cruz",
+          buyerPhone: "09325744332",
+          fulfillmentMethod: "cop",
+          pickupNote: "SM",
+          requestedPaymentChoice: "cash",
+          items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
+        }),
+      })
+    );
+    expect(missingBranchRes.status).toBe(400);
+    const missingBranchBody = (await missingBranchRes.json()) as { error?: string };
+    expect(missingBranchBody.error).toMatch(/LBC Branch/i);
   });
 
-  it("rejects fixed-price custom_tari missing active option groups and ignores tampered client specsSnapshot labels when !isForQuote", async () => {
+  it("rejects fixed-price custom_tari missing active option groups (curve/length/steel/ring), succeeds with only 4 options, and locks Finish Garol while ignoring finish deltas", async () => {
     const emptyOptionsRes = await createOrderService(
       {
         buyerName: "Mang Ramon Cruz",
         buyerPhone: "09171234567",
         fulfillmentMethod: "cop",
+        pickupNote: "LBC SM Calamba",
         requestedPaymentChoice: "cash",
         items: [
           {
@@ -780,12 +825,13 @@ describe("createOrderService", () => {
         buyerName: "Mang Ramon Cruz",
         buyerPhone: "09171234567",
         fulfillmentMethod: "cop",
+        pickupNote: "LBC SM Calamba",
         requestedPaymentChoice: "cash",
         items: [
           {
             itemType: "custom_tari",
             quantity: 1,
-            optionIds: [CUSTOM_OPTIONS[0].id], // omits length, steel, ring, finish
+            optionIds: [CUSTOM_OPTIONS[0].id], // omits length, steel, ring
             specsSnapshot: {
               curve: "Fake Curve",
               length: '3.25"',
@@ -804,23 +850,25 @@ describe("createOrderService", () => {
       expect(partialOptionsRes.status).toBe(400);
     }
 
-    const tamperedLabelsRes = await createOrderService(
+    // 4-option payload (no finish optionId) succeeds and locks custom_specs_json.finish = "Finish Garol"
+    const fourOptionsRes = await createOrderService(
       {
         buyerName: "Mang Ramon Cruz",
-        buyerPhone: "09171234567",
+        buyerPhone: "09325744332",
         fulfillmentMethod: "cop",
+        pickupNote: "LBC SM Calamba",
         requestedPaymentChoice: "cash",
         items: [
           {
             itemType: "custom_tari",
             quantity: 1,
-            optionIds: CUSTOM_OPTIONS.map((o) => o.id),
+            optionIds: ACTIVE_FOUR_OPTIONS.map((o) => o.id),
             specsSnapshot: {
               curve: "TAMPERED CURVE",
               length: "TAMPERED LENGTH",
               steel: "TAMPERED STEEL",
               ring: "TAMPERED RING",
-              finish: "TAMPERED FINISH",
+              finish: "Semi-Finish",
               notes: "Pakihasa nang maayos",
             },
             isForQuote: false,
@@ -829,18 +877,67 @@ describe("createOrderService", () => {
       },
       createMockDeps()
     );
-    expect(tamperedLabelsRes.ok).toBe(true);
-    if (tamperedLabelsRes.ok) {
-      expect(tamperedLabelsRes.items[0].custom_specs_json).toEqual({
+    expect(fourOptionsRes.ok).toBe(true);
+    if (fourOptionsRes.ok) {
+      expect(fourOptionsRes.order.items_subtotal).toBe(1750);
+      expect(fourOptionsRes.items[0].unit_price_snapshot).toBe(1750);
+      expect(fourOptionsRes.items[0].custom_specs_json).toEqual({
         curve: "Double Slasher",
         length: '3.0"',
         steel: "Japanese Steel",
         ring: "May Ring — Standard Size",
-        finish: "Finish / Handa na sa Laban",
+        finish: "Finish Garol",
         notes: "Pakihasa nang maayos",
       });
-      expect(tamperedLabelsRes.items[0].title_snapshot).toBe(
+      expect(fourOptionsRes.items[0].title_snapshot).toBe(
         'Custom Tari (Double Slasher • 3.0" • Japanese Steel)'
+      );
+    }
+
+    // Inactive legacy finish optionId in DB is also ignored cleanly without 400 or extra delta
+    const inactiveFinishOptions = CUSTOM_OPTIONS.map((opt) =>
+      opt.group_key === "finish" ? { ...opt, is_active: false } : opt
+    );
+    const legacyFinishRes = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09325744332",
+        fulfillmentMethod: "cop",
+        pickupNote: "LBC SM Calamba",
+        requestedPaymentChoice: "cash",
+        items: [
+          {
+            itemType: "custom_tari",
+            quantity: 1,
+            optionIds: [
+              ...ACTIVE_FOUR_OPTIONS.map((o) => o.id),
+              LEGACY_FINISH_OPTION.id,
+            ],
+            specsSnapshot: {
+              curve: "Double Slasher",
+              length: '3.0"',
+              steel: "Japanese Steel",
+              ring: "May Ring — Standard Size",
+              finish: "Semi-Finish",
+            },
+            isForQuote: false,
+          },
+        ],
+      },
+      createMockDeps({
+        getActiveCustomTariOptions: async () =>
+          inactiveFinishOptions.filter((opt) => opt.is_active),
+        getCustomTariOptionsByIds: async (ids) =>
+          inactiveFinishOptions.filter(
+            (opt) => opt.is_active && ids.includes(opt.id)
+          ),
+      })
+    );
+    expect(legacyFinishRes.ok).toBe(true);
+    if (legacyFinishRes.ok) {
+      expect(legacyFinishRes.order.items_subtotal).toBe(1750);
+      expect(legacyFinishRes.items[0].custom_specs_json?.finish).toBe(
+        "Finish Garol"
       );
     }
   });
@@ -890,6 +987,7 @@ describe("createOrderService", () => {
         buyerName: "Mang Ramon Cruz",
         buyerPhone: "09171234567",
         fulfillmentMethod: "cop",
+        pickupNote: "LBC SM Calamba",
         requestedPaymentChoice: "cash",
         items: [
           {
@@ -928,6 +1026,7 @@ describe("createOrderService", () => {
           buyerName: "Mang Ramon Cruz",
           buyerPhone: "09171234567",
           fulfillmentMethod: "cop",
+          pickupNote: "LBC SM Calamba",
           requestedPaymentChoice: "qr_full",
           receiptImagePath: badReceiptPath,
           items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
@@ -954,6 +1053,7 @@ describe("createOrderService", () => {
           buyerName: "Mang Ramon Cruz",
           buyerPhone: "09171234567",
           fulfillmentMethod: "cop",
+          pickupNote: "LBC SM Calamba",
           requestedPaymentChoice: "cash",
           items: [
             {
@@ -975,12 +1075,85 @@ describe("createOrderService", () => {
     }
   });
 
+  it("rejects COP without LBC Branch and formats email with Mollaneda Tari + LBC Branch (COP)", async () => {
+    const missingBranch = await createOrderService(
+      {
+        buyerName: "Mang Ramon Cruz",
+        buyerPhone: "09325744332",
+        fulfillmentMethod: "cop",
+        pickupNote: "  ",
+        requestedPaymentChoice: "cash",
+        items: [{ itemType: "catalog", productId: GAROL_PRODUCT.id, quantity: 1 }],
+      },
+      createMockDeps()
+    );
+    expect(missingBranch.ok).toBe(false);
+    if (!missingBranch.ok) {
+      expect(missingBranch.status).toBe(400);
+      expect(missingBranch.error).toMatch(/LBC Branch/i);
+    }
+
+    const copOrder: Order = {
+      id: "ord-cop-1",
+      order_code: "GG-2612-CP12",
+      buyer_name: "Mang Ramon Cruz",
+      buyer_phone: "09325744332",
+      buyer_phone_last4: "4332",
+      buyer_messenger: null,
+      fulfillment_method: "cop",
+      delivery_address: null,
+      pickup_note: "LBC SM Calamba",
+      shipping_payer: "buyer_direct",
+      delivery_fee: null,
+      tracking_number: null,
+      payment_mode: "cop_full",
+      payment_status: "unpaid",
+      qr_code_label: null,
+      receipt_image_path: null,
+      payment_reference: null,
+      items_subtotal: 500,
+      deposit_required: null,
+      amount_paid: 0,
+      final_total: 500,
+      balance_due: 500,
+      status: "new",
+      seller_note: null,
+      created_at: "2026-12-13T01:00:00Z",
+      updated_at: "2026-12-13T01:00:00Z",
+    };
+
+    const email = buildNewOrderEmailContent(
+      copOrder,
+      [
+        {
+          id: "item-1",
+          order_id: copOrder.id,
+          item_type: "catalog",
+          product_id: GAROL_PRODUCT.id,
+          title_snapshot: GAROL_PRODUCT.title,
+          unit_price_snapshot: 500,
+          quantity: 1,
+          custom_specs_json: null,
+          reference_image_path: null,
+          is_for_quote: false,
+          created_at: "2026-12-13T01:00:00Z",
+        },
+      ],
+      { ...BASE_SETTINGS, store_name: "" }
+    );
+    expect(email.text).toContain("Mollaneda Tari");
+    expect(email.text).toContain("LBC Branch (COP): LBC SM Calamba");
+    expect(email.html).toContain("Mollaneda Tari");
+    expect(email.html).toContain("LBC Branch (COP)");
+    expect(email.html).toContain("LBC SM Calamba");
+  });
+
   it("sanitizes and quotes store_name in fallback fromEmail header", () => {
     expect(
       buildFallbackFromEmail('Pandayan <Evil>\r\n"Test"\\Shop')
     ).toBe('"Pandayan Evil TestShop" <onboarding@resend.dev>');
     expect(buildFallbackFromEmail('"""<>\\')).toBe(
-      '"Lyn\'s Tari" <onboarding@resend.dev>'
+      '"Mollaneda Tari" <onboarding@resend.dev>'
     );
   });
 });

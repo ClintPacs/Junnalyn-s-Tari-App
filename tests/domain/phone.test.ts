@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePhPhone } from "@/lib/domain/phone";
+import { formatPhPhoneDisplay, normalizePhPhone } from "@/lib/domain/phone";
 
 describe("normalizePhPhone", () => {
   it("normalizes 09XX, +63, 63, and bare 10-digit PH mobile variants", () => {
@@ -45,5 +45,20 @@ describe("normalizePhPhone", () => {
     for (const raw of invalidInputs) {
       expect(normalizePhPhone(raw)).toBeNull();
     }
+  });
+});
+
+describe("formatPhPhoneDisplay", () => {
+  it("formats canonical and international PH mobile numbers into 09XX XXX XXXX spacing", () => {
+    expect(formatPhPhoneDisplay("09325744332")).toBe("0932 574 4332");
+    expect(formatPhPhoneDisplay("+639162983019")).toBe("0916 298 3019");
+    expect(formatPhPhoneDisplay("63 917-123-4567")).toBe("0917 123 4567");
+    expect(formatPhPhoneDisplay("9325744332")).toBe("0932 574 4332");
+  });
+
+  it("falls back to trimmed raw value when input is empty or non-PH", () => {
+    expect(formatPhPhoneDisplay("  +1 555-0100  ")).toBe("+1 555-0100");
+    expect(formatPhPhoneDisplay("12345")).toBe("12345");
+    expect(formatPhPhoneDisplay("   ")).toBe("");
   });
 });

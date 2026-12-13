@@ -238,6 +238,16 @@ export const storeSettingsMutationSchema = z.object({
       message:
         "Maglagay ng tamang PH mobile number (hal. 0917 123 4567) o iwanang blangko.",
     }),
+  sms_number_secondary: z
+    .string()
+    .trim()
+    .max(40, "Masyadong mahaba ang pangalawang mobile number.")
+    .refine((val) => val === "" || normalizePhPhone(val) !== null, {
+      message:
+        "Maglagay ng tamang pangalawang PH mobile number (hal. 0916 298 3019) o iwanang blangko.",
+    })
+    .optional()
+    .default(""),
   owner_alert_email: z
     .string()
     .trim()

@@ -24,7 +24,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   new: "Bago / Hinihintay ang Review",
   confirmed: "Nakumpirma",
   crafting: "Ginagawa na (Crafting)",
-  ready_for_pickup: "Handa na para sa Pickup",
+  ready_for_pickup: "Handa na sa LBC Branch (COP)",
   shipped: "Ipinadala na (Shipped)",
   completed: "Kumpleto",
   cancelled: "Kinansela",
@@ -40,16 +40,16 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
 
 export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
   cod_full: "Cash on Delivery (COD)",
-  cop_full: "Cash on Pickup (COP)",
+  cop_full: "LBC Cash on Pickup (Branch)",
   qr_deposit_plus_cod: "Partial QR Downpayment + COD",
-  qr_deposit_plus_cop: "Partial QR Downpayment + Cash on Pickup",
+  qr_deposit_plus_cop: "QR Downpayment + Balanse sa LBC Branch (COP)",
   qr_full: "Full Payment via QR Code",
   for_quote_pending: "Pa-quote muna sa Seller",
 };
 
 export const FULFILLMENT_METHOD_LABELS: Record<FulfillmentMethod, string> = {
-  cod: "Cash on Delivery / Padala (LBC)",
-  cop: "Cash on Pickup (COP)",
+  cod: "LBC Cash on Delivery (Door-to-Door)",
+  cop: "LBC Cash on Pickup (LBC Branch)",
 };
 
 export const SHIPPING_PAYER_LABELS: Record<ShippingPayer, string> = {
@@ -58,6 +58,7 @@ export const SHIPPING_PAYER_LABELS: Record<ShippingPayer, string> = {
 };
 
 export const PRODUCT_CATEGORY_LABELS: Record<ProductCategory, string> = {
-  pre_cut_garol: "Pre-Cut / Garol",
-  ready_made_tari: "Ready-Made Tari",
+  pre_cut_blade: "Pre-Cut Blade",
+  garol: "Garol",
+  tari: "Tari",
 };

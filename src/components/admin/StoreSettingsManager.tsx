@@ -56,6 +56,9 @@ export function StoreSettingsManager({
     initialSettings.messenger_url
   );
   const [smsNumber, setSmsNumber] = useState(initialSettings.sms_number);
+  const [smsNumberSecondary, setSmsNumberSecondary] = useState(
+    initialSettings.sms_number_secondary
+  );
   const [ownerAlertEmail, setOwnerAlertEmail] = useState(
     initialSettings.owner_alert_email ?? ""
   );
@@ -143,6 +146,7 @@ export function StoreSettingsManager({
       compliance_notice: complianceNotice,
       messenger_url: messengerUrl,
       sms_number: smsNumber,
+      sms_number_secondary: smsNumberSecondary,
       owner_alert_email: ownerAlertEmail.trim() || null,
       pickup_address: pickupAddress,
       pickup_hours: pickupHours,
@@ -184,6 +188,7 @@ export function StoreSettingsManager({
       setComplianceNotice(data.settings.compliance_notice);
       setMessengerUrl(data.settings.messenger_url);
       setSmsNumber(data.settings.sms_number);
+      setSmsNumberSecondary(data.settings.sms_number_secondary);
       setOwnerAlertEmail(data.settings.owner_alert_email ?? "");
       setPickupAddress(data.settings.pickup_address);
       setPickupHours(data.settings.pickup_hours);

@@ -8,7 +8,7 @@ import {
 export const dynamic = "force-dynamic";
 
 function resolveCategoryParam(value?: string): CatalogCategoryFilter {
-  if (value === "pre_cut_garol" || value === "ready_made_tari") {
+  if (value === "pre_cut_blade" || value === "garol" || value === "tari") {
     return value;
   }
   return "all";

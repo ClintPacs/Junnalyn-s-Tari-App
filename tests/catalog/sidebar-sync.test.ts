@@ -52,34 +52,45 @@ describe("StoreSidebar and CatalogBrowser category highlight synchronization", (
     const allNavLink = within(sidebarNav).getByRole("link", {
       name: /Lahat ng Talim/i,
     });
+    const preCutNavLink = within(sidebarNav).getByRole("link", {
+      name: /Pre-Cut Blade/i,
+    });
     const garolNavLink = within(sidebarNav).getByRole("link", {
-      name: /Pre-Cut \/ Garol/i,
+      name: /^Garol$/i,
     });
     const tariNavLink = within(sidebarNav).getByRole("link", {
-      name: /Ready-Made Tari/i,
+      name: /^Tari$/i,
     });
 
     expect(allNavLink.getAttribute("aria-current")).toBe("page");
+    expect(preCutNavLink.getAttribute("aria-current")).toBeNull();
     expect(garolNavLink.getAttribute("aria-current")).toBeNull();
     expect(tariNavLink.getAttribute("aria-current")).toBeNull();
 
-    // Click Pre-Cut / Garol tab inside CatalogBrowser; mockReplace does NOT mutate window.location.search synchronously
+    // Click Pre-Cut Blade tab inside CatalogBrowser; mockReplace does NOT mutate window.location.search synchronously
     fireEvent.click(
-      screen.getByRole("button", { name: /^Pre-Cut \/ Garol$/i })
+      screen.getByRole("button", { name: /^Pre-Cut Blade$/i })
     );
 
-    expect(mockReplace).toHaveBeenCalledWith("/?category=pre_cut_garol", {
+    expect(mockReplace).toHaveBeenCalledWith("/?category=pre_cut_blade", {
+      scroll: false,
+    });
+    expect(preCutNavLink.getAttribute("aria-current")).toBe("page");
+    expect(allNavLink.getAttribute("aria-current")).toBeNull();
+
+    // Switch to Garol tab
+    fireEvent.click(screen.getByRole("button", { name: /^Garol$/i }));
+
+    expect(mockReplace).toHaveBeenCalledWith("/?category=garol", {
       scroll: false,
     });
     expect(garolNavLink.getAttribute("aria-current")).toBe("page");
-    expect(allNavLink.getAttribute("aria-current")).toBeNull();
+    expect(preCutNavLink.getAttribute("aria-current")).toBeNull();
 
-    // Switch to Ready-Made Tari tab
-    fireEvent.click(
-      screen.getByRole("button", { name: /^Ready-Made Tari$/i })
-    );
+    // Switch to Tari tab
+    fireEvent.click(screen.getByRole("button", { name: /^Tari$/i }));
 
-    expect(mockReplace).toHaveBeenCalledWith("/?category=ready_made_tari", {
+    expect(mockReplace).toHaveBeenCalledWith("/?category=tari", {
       scroll: false,
     });
     expect(tariNavLink.getAttribute("aria-current")).toBe("page");
@@ -113,13 +124,13 @@ describe("StoreSidebar and CatalogBrowser category highlight synchronization", (
       name: "Pangunahing Menu",
     });
     const garolNavLink = within(sidebarNav).getByRole("link", {
-      name: /Pre-Cut \/ Garol/i,
+      name: /^Garol$/i,
     });
     expect(garolNavLink.getAttribute("aria-current")).toBeNull();
 
     act(() => {
       window.dispatchEvent(
-        new CustomEvent("gg-category-change", { detail: "pre_cut_garol" })
+        new CustomEvent("gg-category-change", { detail: "garol" })
       );
     });
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FIXED_CUSTOM_TARI_FINISH } from "@/lib/data/catalog-utils";
 import { normalizePhPhone } from "@/lib/domain/phone";
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -16,7 +17,7 @@ export const customTariSpecsSchema = z.object({
   length: z.string().trim().min(1, "Pumili ng haba ng talim."),
   steel: z.string().trim().min(1, "Pumili ng klase ng bakal."),
   ring: z.string().trim().min(1, "Pumili ng ring setup."),
-  finish: z.string().trim().min(1, "Pumili ng finish."),
+  finish: z.string().trim().max(120).optional().default(FIXED_CUSTOM_TARI_FINISH),
   notes: z
     .string()
     .trim()
@@ -80,7 +81,7 @@ export const createOrderPayloadSchema = z
       .optional(),
     fulfillmentMethod: z.enum(["cod", "cop"], {
       errorMap: () => ({
-        message: "Piliin kung Cash on Delivery (COD) o Cash on Pickup (COP).",
+        message: "Piliin kung LBC Cash on Delivery (COD) o LBC Cash on Pickup (COP).",
       }),
     }),
     deliveryAddress: z
@@ -130,12 +131,24 @@ export const createOrderPayloadSchema = z
   .superRefine((data, ctx) => {
     if (data.fulfillmentMethod === "cod") {
       const address = data.deliveryAddress?.trim() ?? "";
-      if (address.length < 5) {
+      if (address.length < 8) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["deliveryAddress"],
           message:
-            "Ilagay ang kumpletong address at landmark para sa COD / LBC padala.",
+            "Paki-lagay ang kumpletong address para sa LBC Cash on Delivery.",
+        });
+      }
+    }
+
+    if (data.fulfillmentMethod === "cop") {
+      const pickupBranch = data.pickupNote?.trim() ?? "";
+      if (pickupBranch.length < 4) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["pickupNote"],
+          message:
+            "Paki-lagay ang napiling LBC Branch para sa Cash on Pickup (hal. LBC SM Calamba).",
         });
       }
     }
@@ -168,9 +181,9 @@ export const productMutationSchema = z.object({
     .min(2, "Ilagay ang pangalan ng produkto.")
     .max(140, "Masyadong mahaba ang pangalan ng produkto."),
   slug: z.string().trim().min(1).max(160).optional(),
-  category: z.enum(["pre_cut_garol", "ready_made_tari"], {
+  category: z.enum(["pre_cut_blade", "garol", "tari"], {
     errorMap: () => ({
-      message: "Piliin kung Pre-Cut / Garol o Ready-Made Tari.",
+      message: "Piliin kung Pre-Cut Blade, Garol, o Tari.",
     }),
   }),
   finish_stage: z

@@ -191,20 +191,29 @@ export function CatalogBrowser({
 
           <button
             type="button"
-            onClick={() => handleCategoryChange("pre_cut_garol")}
-            aria-pressed={category === "pre_cut_garol"}
-            className={tabClass(category === "pre_cut_garol")}
+            onClick={() => handleCategoryChange("pre_cut_blade")}
+            aria-pressed={category === "pre_cut_blade"}
+            className={tabClass(category === "pre_cut_blade")}
           >
-            Pre-Cut / Garol
+            Pre-Cut Blade
           </button>
 
           <button
             type="button"
-            onClick={() => handleCategoryChange("ready_made_tari")}
-            aria-pressed={category === "ready_made_tari"}
-            className={tabClass(category === "ready_made_tari")}
+            onClick={() => handleCategoryChange("garol")}
+            aria-pressed={category === "garol"}
+            className={tabClass(category === "garol")}
           >
-            Ready-Made Tari
+            Garol
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleCategoryChange("tari")}
+            aria-pressed={category === "tari"}
+            className={tabClass(category === "tari")}
+          >
+            Tari
           </button>
 
           {settings.custom_tari_enabled ? (

@@ -1,10 +1,12 @@
 import { cache } from "react";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
+  ACTIVE_CUSTOM_TARI_GROUPS,
   DEMO_CUSTOM_TARI_OPTIONS,
   DEMO_PAYMENT_QR_CODES,
   DEMO_PRODUCTS,
   DEMO_STORE_SETTINGS,
+  FIXED_CUSTOM_TARI_FINISH,
   filterCatalogProducts,
   getBladeFallbackArt,
   getCatalogFilterOptions,
@@ -22,10 +24,12 @@ import type {
 } from "@/types/store";
 
 export {
+  ACTIVE_CUSTOM_TARI_GROUPS,
   DEMO_CUSTOM_TARI_OPTIONS,
   DEMO_PAYMENT_QR_CODES,
   DEMO_PRODUCTS,
   DEMO_STORE_SETTINGS,
+  FIXED_CUSTOM_TARI_FINISH,
   filterCatalogProducts,
   getBladeFallbackArt,
   getCatalogFilterOptions,
@@ -85,6 +89,7 @@ function normalizeStoreSettingsRow(
     banner_path: typeof raw.banner_path === "string" ? raw.banner_path : null,
     messenger_url: String(raw.messenger_url ?? ""),
     sms_number: String(raw.sms_number ?? ""),
+    sms_number_secondary: String(raw.sms_number_secondary ?? ""),
     pickup_address: String(raw.pickup_address ?? ""),
     pickup_hours: String(raw.pickup_hours ?? ""),
     pickup_instructions: String(raw.pickup_instructions ?? ""),

@@ -5,10 +5,12 @@ import {
   recalculateOrderTotals,
 } from "@/lib/domain/pricing";
 import {
+  FULFILLMENT_METHOD_LABELS,
   formatPhp,
   ORDER_STATUS_LABELS,
   PAYMENT_MODE_LABELS,
   PAYMENT_STATUS_LABELS,
+  PRODUCT_CATEGORY_LABELS,
 } from "@/lib/domain/tagalog";
 
 describe("domain pricing and LBC balance math", () => {
@@ -192,11 +194,27 @@ describe("domain pricing and LBC balance math", () => {
     expect(formatPhp(null)).toBe("Pa-quote pa");
     expect(ORDER_STATUS_LABELS.new).toBe("Bago / Hinihintay ang Review");
     expect(ORDER_STATUS_LABELS.crafting).toBe("Ginagawa na (Crafting)");
+    expect(ORDER_STATUS_LABELS.ready_for_pickup).toBe(
+      "Handa na sa LBC Branch (COP)"
+    );
     expect(PAYMENT_STATUS_LABELS.pending_qr_verification).toBe(
       "Hinihintay ang Verification ng QR"
     );
     expect(PAYMENT_MODE_LABELS.qr_deposit_plus_cod).toBe(
       "Partial QR Downpayment + COD"
     );
+    expect(PAYMENT_MODE_LABELS.cop_full).toBe("LBC Cash on Pickup (Branch)");
+    expect(PAYMENT_MODE_LABELS.qr_deposit_plus_cop).toBe(
+      "QR Downpayment + Balanse sa LBC Branch (COP)"
+    );
+    expect(FULFILLMENT_METHOD_LABELS).toEqual({
+      cod: "LBC Cash on Delivery (Door-to-Door)",
+      cop: "LBC Cash on Pickup (LBC Branch)",
+    });
+    expect(PRODUCT_CATEGORY_LABELS).toEqual({
+      pre_cut_blade: "Pre-Cut Blade",
+      garol: "Garol",
+      tari: "Tari",
+    });
   });
 });

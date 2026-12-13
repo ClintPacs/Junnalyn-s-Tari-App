@@ -1,4 +1,4 @@
-export type ProductCategory = "pre_cut_garol" | "ready_made_tari";
+export type ProductCategory = "pre_cut_blade" | "garol" | "tari";
 
 export type FulfillmentMethod = "cod" | "cop";
 
@@ -40,6 +40,7 @@ export interface PublicStoreSettings {
   banner_path: string | null;
   messenger_url: string;
   sms_number: string;
+  sms_number_secondary: string;
   pickup_address: string;
   pickup_hours: string;
   pickup_instructions: string;

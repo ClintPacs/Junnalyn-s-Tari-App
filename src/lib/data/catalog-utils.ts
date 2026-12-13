@@ -10,6 +10,15 @@ export type CatalogCategoryFilter = "all" | ProductCategory;
 
 export const STORE_CATEGORY_CHANGE_EVENT = "gg-category-change";
 
+export const ACTIVE_CUSTOM_TARI_GROUPS = [
+  "curve",
+  "length",
+  "steel",
+  "ring",
+] as const;
+
+export const FIXED_CUSTOM_TARI_FINISH = "Finish Garol";
+
 export interface CatalogFilters {
   category?: CatalogCategoryFilter;
   finishStage?: string;
@@ -30,7 +39,7 @@ function buildBladePlaceholderSvg(
 ): string {
   const badgeText =
     variant === "rough"
-      ? "ROUGH GAROL"
+      ? "PRE-CUT BLADE"
       : variant === "semi"
         ? "SEMI-FINISH GAROL"
         : variant === "slasher"
@@ -66,10 +75,13 @@ export function getBladeFallbackArt(
   hint = ""
 ): string {
   const lower = hint.toLowerCase();
-  if (category === "pre_cut_garol") {
-    return lower.includes("semi")
-      ? buildBladePlaceholderSvg("semi")
-      : buildBladePlaceholderSvg("rough");
+  if (category === "pre_cut_blade") {
+    return buildBladePlaceholderSvg("rough");
+  }
+  if (category === "garol") {
+    return lower.includes("rough")
+      ? buildBladePlaceholderSvg("rough")
+      : buildBladePlaceholderSvg("semi");
   }
   return lower.includes("straight") || lower.includes("tuwid")
     ? buildBladePlaceholderSvg("straight")
@@ -78,18 +90,19 @@ export function getBladeFallbackArt(
 
 export const DEMO_STORE_SETTINGS: PublicStoreSettings = {
   id: 1,
-  store_name: "Lyn's Tari",
-  tagline: "Matibay na Pre-Cut Garol, Ready-Made, at Custom Tari",
-  logo_path: null,
+  store_name: "Mollaneda Tari",
+  tagline: "Matibay na Pre-Cut Blade, Garol, Tari, at Custom Pagawa",
+  logo_path: "/images/mollaneda-tari-logo.jpg",
   banner_path: null,
-  messenger_url: "https://m.me/pandayanngtari",
-  sms_number: "09171234567",
-  pickup_address: "San Pablo City, Laguna (Malapit sa Bayan)",
+  messenger_url: "https://www.facebook.com/lyn.mollaneda.1",
+  sms_number: "09325744332",
+  sms_number_secondary: "09162983019",
+  pickup_address: "",
   pickup_hours: "Lunes hanggang Sabado, 8:00 AM – 6:00 PM",
   pickup_instructions:
-    "Mag-message o mag-text muna bago pumunta para maihanda ang inyong talim.",
+    "Para sa LBC Cash on Pickup (COP), ilagay ang eksaktong LBC Branch na malapit sa iyo.",
   lbc_checkout_note:
-    "Hindi pa kasama ang shipping/LBC fee sa total. Puwedeng bayaran direkta sa courier o ia-update ng seller kapag naipadala na sa LBC.",
+    "Parehong LBC ang COD at COP. Hindi pa kasama ang LBC shipping fee sa total — babayaran direkta sa LBC o ia-update ng seller kapag naipadala na.",
   compliance_notice:
     "Paalala: Ang mga order at padala ay para lamang sa mga lugar kung saan legal ang pagbebenta at pagmamay-ari ng tari at garol.",
   custom_tari_enabled: true,
@@ -106,9 +119,9 @@ export const DEMO_PRODUCTS: Product[] = [
   {
     id: "10000000-0000-4000-8000-000000000101",
     slug: "rough-garol-3-molye-walang-ring",
-    title: 'Rough Garol 3" Molye (Walang Ring)',
-    category: "pre_cut_garol",
-    finish_stage: "Rough Garol",
+    title: 'Pre-Cut Blade 3" Molye (Walang Ring)',
+    category: "pre_cut_blade",
+    finish_stage: "Pre-Cut / Rough",
     steel_type: "Molye",
     length: '3.0"',
     curve_style: "Single Curve",
@@ -117,7 +130,7 @@ export const DEMO_PRODUCTS: Product[] = [
     in_stock: true,
     stock_note: "Fresh cut mula sa pandayan — puwede sa bulk order",
     description:
-      "Bagong tabas na rough garol gamit ang matibay na bakal na molye. Handa para sa sariling paghasa at pagkabit ng mananari.",
+      "Bagong tabas na pre-cut blade gamit ang matibay na bakal na molye. Handa para sa sariling paghubog, paghasa, at pagkabit ng mananari.",
     images: [buildBladePlaceholderSvg("rough")],
     is_archived: false,
     created_at: "2026-12-13T00:00:00Z",
@@ -126,7 +139,7 @@ export const DEMO_PRODUCTS: Product[] = [
     id: "10000000-0000-4000-8000-000000000102",
     slug: "semi-finish-garol-275-spring-steel-may-ring",
     title: 'Semi-Finish Garol 2.75" Spring Steel (May Ring)',
-    category: "pre_cut_garol",
+    category: "garol",
     finish_stage: "Semi-Finish",
     steel_type: "Spring Steel",
     length: '2.75"',
@@ -145,7 +158,7 @@ export const DEMO_PRODUCTS: Product[] = [
     id: "10000000-0000-4000-8000-000000000103",
     slug: "ready-made-tari-3-double-slasher-may-ring",
     title: 'Ready-Made Tari 3" Double Slasher (May Ring)',
-    category: "ready_made_tari",
+    category: "tari",
     finish_stage: "Finish",
     steel_type: "Spring Steel",
     length: '3.0"',
@@ -164,7 +177,7 @@ export const DEMO_PRODUCTS: Product[] = [
     id: "10000000-0000-4000-8000-000000000104",
     slug: "ready-made-tari-25-straight-molye-sold-out",
     title: 'Ready-Made Tari 2.5" Straight Blade (Molye)',
-    category: "ready_made_tari",
+    category: "tari",
     finish_stage: "Finish",
     steel_type: "Molye",
     length: '2.5"',
@@ -322,7 +335,7 @@ export const DEMO_CUSTOM_TARI_OPTIONS: CustomTariOption[] = [
     group_key: "finish",
     label: "Semi-Finish (Pang-Finishing ng Mananari)",
     price_delta: 0,
-    is_active: true,
+    is_active: false,
     sort_order: 1,
     created_at: "2026-12-13T00:00:00Z",
   },
@@ -331,7 +344,7 @@ export const DEMO_CUSTOM_TARI_OPTIONS: CustomTariOption[] = [
     group_key: "finish",
     label: "Finish / Handa na sa Laban",
     price_delta: 200,
-    is_active: true,
+    is_active: false,
     sort_order: 2,
     created_at: "2026-12-13T00:00:00Z",
   },
@@ -340,7 +353,7 @@ export const DEMO_CUSTOM_TARI_OPTIONS: CustomTariOption[] = [
     group_key: "finish",
     label: "Mirror Polish + Pro Edge",
     price_delta: 400,
-    is_active: true,
+    is_active: false,
     sort_order: 3,
     created_at: "2026-12-13T00:00:00Z",
   },

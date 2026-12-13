@@ -50,3 +50,23 @@ export function normalizePhPhone(raw: string): NormalizedPhPhone | null {
     },
   };
 }
+
+/**
+ * Formats a Philippine mobile number into readable `09XX XXX XXXX` spacing
+ * (e.g. `"09325744332"` -> `"0932 574 4332"`), falling back to the trimmed
+ * raw string if the input is not a valid Philippine mobile number.
+ */
+export function formatPhPhoneDisplay(raw: string): string {
+  if (typeof raw !== "string") {
+    return "";
+  }
+
+  const trimmed = raw.trim();
+  const parsed = normalizePhPhone(trimmed);
+  if (!parsed) {
+    return trimmed;
+  }
+
+  const local = parsed.normalized;
+  return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`;
+}

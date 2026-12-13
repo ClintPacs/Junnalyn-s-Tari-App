@@ -143,7 +143,7 @@ export function CartDrawer({ settings }: { settings: PublicStoreSettings }) {
                   item.itemType === "catalog"
                     ? getPublicAssetUrl(item.imagePath) ||
                       getBladeFallbackArt(item.category, item.title)
-                    : getBladeFallbackArt("ready_made_tari", item.specs.curve);
+                    : getBladeFallbackArt("tari", item.specs.curve);
 
                 return (
                   <li
